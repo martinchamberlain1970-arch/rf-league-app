@@ -3,19 +3,19 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import useAdminStatus from "@/components/useAdminStatus";
-import { isSuperRole } from "@/lib/app-roles";
-import { practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
+import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
+import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelRockOffset, reelRockDuration, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, reelTipReturnDuration, reelTipsForward, stagePairings, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
 type StageRef = RefObject<HTMLCanvasElement | null>;
 
-async function hostRequest(action: Record<string, unknown>) {
+async function hostRequest(api: string, action: Record<string, unknown>) {
   const { data } = await supabase?.auth.getSession() ?? { data: null };
-  if (!data?.session) throw new Error("Sign in to host this rehearsal.");
-  const response = await fetch(practiceDrawApi, {
+  if (!data?.session) throw new Error("Sign in to host this draw.");
+  const response = await fetch(api, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
     body: JSON.stringify(action),
@@ -36,8 +36,14 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   const [confirmRestart, setConfirmRestart] = useState(false);
   const capture = useRef<ReturnType<typeof startPracticeRecording> | null>(null);
   const video = useRef<PracticeVideo | null>(null);
-  const complete = broadcast.players.length === practicePlayers.length;
-  const allowed = isSuperRole(admin.role);
+  const official = broadcast.started !== undefined;
+  const total = (broadcast.pool ?? practicePlayers).length;
+  const complete = total > 0 && broadcast.players.length === total;
+  const api = official ? officialDrawApi : practiceDrawApi;
+  const audiencePath = `${official ? officialDrawPath : practiceDrawPath}/${broadcast.id}`;
+  const bucket = official ? officialReplayBucket : practiceReplayBucket;
+  const limitMb = official ? 40 : 5;
+  const allowed = official ? canManageLeagueRole(admin.role) : isSuperRole(admin.role);
   const started = Boolean(broadcast.players.length || broadcast.revealAt !== null);
 
   const saveReplay = useCallback(async (recording: PracticeVideo) => {
@@ -45,22 +51,22 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
     setMessage("");
     setBusy("replay");
     try {
-      if (recording.video.size > 5 * 1024 * 1024) {
-        throw new Error("This recording exceeds the 5 MB replay limit.");
+      if (recording.video.size > limitMb * 1024 * 1024) {
+        throw new Error(`This recording exceeds the ${limitMb} MB replay limit.`);
       }
-      const { path, token } = await hostRequest({ id: broadcast.id, action: "upload", extension: recording.extension });
-      const upload = await supabase.storage.from(practiceReplayBucket).uploadToSignedUrl(path, token, recording.video, {
+      const { path, token } = await hostRequest(api, { id: broadcast.id, action: "upload", extension: recording.extension });
+      const upload = await supabase.storage.from(bucket).uploadToSignedUrl(path, token, recording.video, {
         contentType: recording.video.type, cacheControl: "31536000",
       });
       if (upload.error) throw new Error("The video upload failed. Try publishing the replay again.");
-      onUpdate(await hostRequest({ id: broadcast.id, action: "publish", path }));
+      onUpdate(await hostRequest(api, { id: broadcast.id, action: "publish", path }));
       setMessage("Video replay is live on the audience link.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The replay could not be saved.");
     } finally {
       setBusy("");
     }
-  }, [broadcast.id, onUpdate]);
+  }, [api, broadcast.id, bucket, limitMb, onUpdate]);
 
   useEffect(() => {
     if (!allowed || !complete || !recordingActive || settling || broadcast.videoUrl) return;
@@ -71,7 +77,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
       void recording.finish().then((result) => {
         setRecordingActive(false);
         if (!result) {
-          setMessage("The live recording could not be saved. Start a new rehearsal in desktop Chrome.");
+          setMessage(official ? "The live recording could not be saved." : "The live recording could not be saved. Start a new rehearsal in desktop Chrome.");
           return;
         }
         video.current = result;
@@ -79,11 +85,11 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
         void saveReplay(result);
       }).catch(() => {
         setRecordingActive(false);
-        setMessage("The live recording could not be saved. Start a new rehearsal in desktop Chrome.");
+        setMessage(official ? "The live recording could not be saved." : "The live recording could not be saved. Start a new rehearsal in desktop Chrome.");
       });
     }, 1_500);
     return () => clearTimeout(timer);
-  }, [allowed, complete, recordingActive, settling, broadcast.videoUrl, saveReplay]);
+  }, [allowed, complete, recordingActive, settling, broadcast.videoUrl, saveReplay, official]);
 
   useEffect(() => {
     if (!recordingActive && busy !== "replay" && !(hasVideo && !broadcast.videoUrl)) return;
@@ -97,18 +103,20 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
     capture.current = null;
   }, []);
 
-  async function run(action: "draw" | "new") {
+  async function run(action: "draw" | "new" | "start" | "finish") {
     if (busy) return;
+    if (action === "start" && !window.confirm("Go live with the approved entrants? You will reveal them one at a time.")) return;
+    if (action === "finish" && !window.confirm("Publish the fixtures from the live draw?")) return;
     setBusy(action);
     setMessage("");
     try {
-      if (action === "draw" && !capture.current) {
+      if (action === "draw" && !capture.current && (!official || !started)) {
         if (started) throw new Error("Start a new rehearsal to record the whole draw.");
         if (!stage.current) throw new Error("Wait for the draw stage to load.");
         capture.current = startPracticeRecording(stage.current);
         setRecordingActive(true);
       }
-      onUpdate(await hostRequest({ id: broadcast.id, action, expectedCount: broadcast.players.length }));
+      onUpdate(await hostRequest(api, { id: broadcast.id, action, expectedCount: broadcast.players.length }));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The broadcast could not be updated.");
     } finally {
@@ -117,7 +125,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   }
 
   async function copyLink() {
-    const url = new URL(`${practiceDrawPath}/${broadcast.id}`, window.location.origin).href;
+    const url = new URL(audiencePath, window.location.origin).href;
     try {
       await navigator.clipboard.writeText(url);
       setMessage("Audience link copied.");
@@ -127,19 +135,21 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   }
 
   if (admin.loading) return <p className={styles.host}>Checking host access…</p>;
-  if (!admin.userId) return <aside className={styles.host}><Link href={`/auth/sign-in?next=${encodeURIComponent(practiceDrawPath + "/host")}`}>Sign in to host the draw</Link></aside>;
-  if (!allowed) return <p className={styles.host}>System Owner access is required to host this draw.</p>;
+  if (!admin.userId) return <aside className={styles.host}><Link href={`/auth/sign-in?next=${encodeURIComponent((official ? audiencePath : practiceDrawPath) + "/host")}`}>Sign in to host the draw</Link></aside>;
+  if (!allowed) return <p className={styles.host}>{official ? "League officer" : "System Owner"} access is required to host this draw.</p>;
 
   return (
     <aside className={styles.host} aria-label="Host controls">
       <div className={styles.actions}>
-        {(!complete && (!started || recordingActive)) ? (
-          <button className={styles.primary} type="button" disabled={Boolean(busy) || broadcast.revealAt !== null || settling} onClick={() => void run("draw")}>Draw player</button>
+        {official && !broadcast.started ? (
+          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void run("start")}>Start official draw</button>
+        ) : (!complete && (official || !started || recordingActive)) ? (
+          <button className={styles.primary} type="button" disabled={Boolean(busy) || broadcast.revealAt !== null || settling} onClick={() => void run("draw")}>{total - broadcast.players.length === 1 ? "Reveal last entry" : "Draw player"}</button>
         ) : complete && (recordingActive || busy === "replay") ? (
           <button className={styles.primary} type="button" disabled>Publishing replay…</button>
         ) : hasVideo && !broadcast.videoUrl ? (
           <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => { if (video.current) void saveReplay(video.current); }}>Publish recording</button>
-        ) : confirmRestart ? (
+        ) : official ? null : confirmRestart ? (
           <>
             <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void run("new")}>Confirm new rehearsal</button>
             <button type="button" onClick={() => setConfirmRestart(false)}>Cancel</button>
@@ -147,20 +157,25 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
         ) : (
           <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => setConfirmRestart(true)}>Start a new rehearsal</button>
         )}
+        {official && complete && !broadcast.published ? (
+          <button className={styles.primary} type="button" disabled={Boolean(busy) || settling} onClick={() => void run("finish")}>Publish official fixtures</button>
+        ) : null}
         <button type="button" onClick={() => void copyLink()}>Copy audience link</button>
-        <Link href={`${practiceDrawPath}/${broadcast.id}`} target="_blank" rel="noreferrer">Open audience view ↗</Link>
+        <Link href={audiencePath} target="_blank" rel="noreferrer">Open audience view ↗</Link>
       </div>
       <p aria-live="polite">{message || (busy === "replay" ? "Uploading the live recording. Keep this tab open."
         : recordingActive ? "Recording live, including pauses. Keep this tab open and in front."
         : confirmRestart ? "A new rehearsal gets a new audience link."
         : broadcast.videoUrl ? "Video replay is live on the audience link."
+         : official && broadcast.published ? "The official fixtures have been published."
+        : official && !broadcast.started ? "The audience link is ready to share. Start the draw here when you’re ready to go live."
         : started ? "The live recording must be made from the first reveal in this tab."
         : "Recording starts when you draw the first player.")}</p>
     </aside>
   );
 }
 
-export default function LeeFordBroadcast({ host = false, sessionId }: { host?: boolean; sessionId?: string }) {
+export default function LeeFordBroadcast({ host = false, sessionId, competitionId }: { host?: boolean; sessionId?: string; competitionId?: string }) {
   const [broadcast, setBroadcast] = useState<PracticeBroadcast | null>(null);
   const [issue, setIssue] = useState("");
   const changedAt = useRef(0);
@@ -175,7 +190,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
     const previous = accepted.current;
     if (previous?.id === value.id && (previous.serverNow > value.serverNow ||
       (previous.players.length === value.players.length && previous.revealAt === value.revealAt &&
-        previous.rollDurationMs === value.rollDurationMs && previous.videoUrl === value.videoUrl))) return;
+        previous.rollDurationMs === value.rollDurationMs && previous.videoUrl === value.videoUrl && previous.started === value.started && previous.published === value.published))) return;
     accepted.current = value;
     setSettling(Boolean(previous?.id === value.id && previous.revealAt !== null && value.revealAt === null &&
       value.players.length === previous.players.length + 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));
@@ -192,7 +207,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
     let timer: ReturnType<typeof setTimeout>;
     let fetching = false;
     const controller = new AbortController();
-    const url = sessionId ? `${practiceDrawApi}?session=${encodeURIComponent(sessionId)}` : practiceDrawApi;
+    const url = competitionId ? `${officialDrawApi}?competition=${encodeURIComponent(competitionId)}` : sessionId ? `${practiceDrawApi}?session=${encodeURIComponent(sessionId)}` : practiceDrawApi;
     let delay = 2_000;
     const pump = async () => {
       if (disposed || fetching) return;
@@ -204,7 +219,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
           const value = await response.json();
           if (!response.ok) throw new Error(value.error ?? "Waiting to reconnect.");
           if (!disposed && changedAt.current === generation) accept(value);
-          delay = practicePollDelay(value, Boolean(sessionId));
+          delay = practicePollDelay(value, Boolean(sessionId || competitionId));
         }
       } catch (error) {
         if (!disposed) setIssue(error instanceof Error ? error.message : "Waiting to reconnect.");
@@ -225,12 +240,14 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
     };
-  }, [accept, sessionId]);
+  }, [accept, competitionId, sessionId]);
 
   useEffect(() => {
     const context = stage.current?.getContext("2d");
     if (!context) return;
     const players = broadcast?.players ?? [];
+    const pool = broadcast?.pool ?? (competitionId ? [] : practicePlayers);
+    const title = competitionId ? broadcast?.title ?? "Official competition draw" : undefined;
     const revealAt = broadcast?.revealAt ?? null;
     const serverNow = broadcast?.serverNow ?? 0;
     const duration = broadcast?.rollDurationMs ?? 8_000;
@@ -246,26 +263,28 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
         const elapsed = duration - (revealAt - serverNow) + performance.now() - started;
         const offset = practiceReelOffset(elapsed);
         activeRoll.current = { id: broadcast.id, players, offset };
-        paintPracticeStage(context, players, offset, reduced);
+        paintPracticeStage(context, players, offset, reduced, undefined, pool, title);
         animation = requestAnimationFrame(roll);
       };
-      if (reduced) paintPracticeStage(context, players, 0, true);
+      if (reduced) paintPracticeStage(context, players, 0, true, undefined, pool, title);
       else roll();
     } else {
       activeRoll.current = null;
       const still = () => {
         const settled = settledRoll.current;
         if (settled && settled.id === broadcast?.id && settled.winner === winner) {
-          paintPracticeStage(context, players, settled.offset, reduced, settled.players);
+          paintPracticeStage(context, players, settled.offset, reduced, settled.players, pool, title);
         } else {
-          paintPracticeStage(context, players, null, reduced);
+          paintPracticeStage(context, players, null, reduced, undefined, pool, title);
         }
       };
       if (previous && previous.id === broadcast?.id && players.length === previous.players.length + 1 && winner && !reduced) {
-        const { target, duration: brakingDuration } = practiceReelLanding(previous.players, previous.offset, winner);
+        const { target, duration: brakingDuration } = practiceReelLanding(previous.players, previous.offset, winner, pool);
+        const tip = reelTipsForward(pool, winner, previous.players.length);
+        const settleDuration = tip ? reelTipReturnDuration : 0;
         const land = () => {
           const elapsed = performance.now() - started;
-          if (elapsed >= brakingDuration + reelRockDuration) {
+          if (elapsed >= brakingDuration + settleDuration) {
             settledRoll.current = { id: previous.id, winner, players: previous.players, offset: target };
             still();
             setSettling(false);
@@ -273,9 +292,9 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
             return;
           }
           const offset = elapsed < brakingDuration
-            ? practiceReelBrakingOffset(previous.offset, target, elapsed / brakingDuration)
-            : practiceReelRockOffset(target, (elapsed - brakingDuration) / reelRockDuration);
-          paintPracticeStage(context, previous.players, offset, false);
+            ? practiceReelBrakingOffset(previous.offset, target + (tip ? 0.46 : 0), elapsed / brakingDuration)
+            : practiceReelTipReturn(target, (elapsed - brakingDuration) / settleDuration);
+          paintPracticeStage(context, previous.players, offset, false, undefined, pool, title);
           animation = requestAnimationFrame(land);
         };
         land();
@@ -288,15 +307,17 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
       cancelAnimationFrame(animation);
       clearInterval(stillTimer);
     };
-  }, [broadcast, host]);
+  }, [broadcast, competitionId, host]);
 
   const players = broadcast?.players ?? [];
   const awaitingReveal = broadcast?.revealAt != null;
   const rolling = awaitingReveal || settling;
-  const complete = players.length === practicePlayers.length;
+  const total = (broadcast?.pool ?? (competitionId ? [] : practicePlayers)).length;
+  const complete = total > 0 && players.length === total;
+  const heading = competitionId ? broadcast?.title ?? "Official competition draw" : "Lee Ford Singles";
   const current = players.at(-1);
-  const position = Math.min(players.length + (awaitingReveal || !current ? 1 : 0), practicePlayers.length);
-  const state = broadcast?.videoUrl ? "Replay available" : complete ? "Draw complete" : rolling || players.length ? "Live rehearsal" : "Waiting for the host";
+  const position = Math.min(players.length + (awaitingReveal || !current ? 1 : 0), total);
+  const state = broadcast?.videoUrl ? "Replay available" : complete ? "Draw complete" : rolling || players.length || broadcast?.started ? (competitionId ? "Live draw" : "Live rehearsal") : "Waiting for the host";
 
   return (
     <main className={styles.screen}>
@@ -304,35 +325,35 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
         <header className={styles.heading}>
           <div>
             <p className={styles.brand}>Rack &amp; Frame</p>
-            <h1>Lee Ford Singles</h1>
-            <p className={styles.sub}>Practice draw · eight fictional players</p>
+            <h1>{heading}</h1>
+            <p className={styles.sub}>{competitionId ? "Official competition draw" : "Practice draw · eight fictional players"}</p>
           </div>
           <span className={styles.status}><i data-live={rolling || (players.length > 0 && !complete)} aria-hidden="true" />{state}</span>
         </header>
         {host && broadcast ? <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} stage={stage} settling={settling} /> : null}
         {broadcast?.videoUrl && !host ? (
           <section className={styles.video} aria-label="Video replay">
-            <video controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label="Lee Ford Singles practice draw video replay" />
+            <video controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label={`${heading} draw video replay`} />
           </section>
         ) : (
           <section className={styles.stage} aria-label="Draw stage">
             <canvas ref={stage} width={stageWidth} height={stageHeight} aria-hidden="true" />
             <p className="sr-only" aria-live="polite" aria-atomic="true">
-              Match {Math.ceil(position / 2)} · Player {position} of {practicePlayers.length} · {rolling ? "Drawing player…" : current ?? "Ready for the draw"}
+              {total ? `Entry ${position} of ${total} · ` : ""}{rolling ? "Drawing player…" : current ?? "Ready for the draw"}
             </p>
           </section>
         )}
         {host && broadcast?.videoUrl ? <video className={styles.preview} controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label="Published video replay" /> : null}
         {!host && complete && !broadcast?.videoUrl ? <p className={styles.notice} role="status">The video replay is being prepared. It will appear here when ready.</p> : null}
         {issue ? <p className={styles.notice} role="status">{issue}</p> : null}
-        <ol className={broadcast?.videoUrl ? styles.pairings : "sr-only"} aria-label="Practice draw pairings">
-          {Array.from({ length: 4 }, (_, match) => (
+        <ol className={(broadcast?.videoUrl || (competitionId && players.length && !settling)) ? styles.pairings : "sr-only"} aria-label="Draw pairings">
+          {stagePairings(players, total).map(({ home, away }, match) => (
             <li key={match}>
               <p>Match {match + 1}</p>
               <div>
-                <strong>{players[match * 2] ?? "Awaiting draw"}</strong>
-                <span>vs</span>
-                <strong>{players[match * 2 + 1] ?? "Awaiting draw"}</strong>
+                <strong>{home ?? "Awaiting draw"}</strong>
+                <span>{away === null ? "" : "vs"}</span>
+                <strong>{away === null ? "Bye" : away ?? "Awaiting draw"}</strong>
               </div>
             </li>
           ))}

@@ -12,9 +12,10 @@ function load(path, dependencies = {}) {
   return exports;
 }
 
+const knockout = load("src/lib/knockout-draw.ts");
 const practice = load("src/lib/lee-ford-practice.ts");
-const { paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelRockOffset } = load(
-  "src/lib/lee-ford-stage.ts", { "./lee-ford-practice": practice },
+const { paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelTipReturn, reelTipsForward, stagePairings } = load(
+  "src/lib/lee-ford-stage.ts", { "./lee-ford-practice": practice, "./knockout-draw": knockout },
 );
 
 test("the reel brakes forward from its current speed and holds the same final frame", () => {
@@ -49,12 +50,41 @@ test("the reel brakes forward from its current speed and holds the same final fr
   }
 });
 
-test("the brief rocking motion settles on the same name without reaching a neighbouring name", () => {
+test("the forward feint returns once without crossing back past the winner", () => {
   const target = 35;
-  assert.equal(practiceReelRockOffset(target, 0), target);
-  assert.equal(practiceReelRockOffset(target, 1), target);
-  const samples = Array.from({ length: 99 }, (_, index) => practiceReelRockOffset(target, (index + 1) / 100));
-  assert.ok(Math.max(...samples) > target + 0.12);
-  assert.ok(Math.min(...samples) < target - 0.12);
-  assert.ok(samples.every((offset) => Math.abs(offset - target) < 0.5));
+  assert.equal(practiceReelTipReturn(target, 0), target + 0.46);
+  assert.equal(practiceReelTipReturn(target, 1), target);
+  const samples = Array.from({ length: 101 }, (_, index) => practiceReelTipReturn(target, index / 100));
+  assert.ok(samples.every((offset, index) => offset >= target && offset < target + 0.5 && (!index || offset < samples[index - 1])));
+  const pool = practice.practicePlayers;
+  assert.ok(reelTipsForward(pool, pool[0], 0));
+  assert.ok(!reelTipsForward(pool, pool[1], 0));
+  assert.ok(!reelTipsForward(pool, pool.at(-1), pool.length - 1));
+});
+
+test("the public snapshot withholds the pending name and shows the last entry immediately", () => {
+  const pool = ["A", "B", "C"];
+  const reveals = [
+    { seat: 2, startedAt: new Date(0).toISOString(), revealAt: new Date(6000).toISOString() },
+    { seat: 1, startedAt: new Date(7500).toISOString(), revealAt: new Date(12500).toISOString() },
+    { seat: 0, startedAt: new Date(15000).toISOString(), revealAt: new Date(15000).toISOString() },
+  ];
+  const inProgress = practice.drawSnapshot({ id: "example", reveals: reveals.slice(0, 2) }, 10000, null, pool);
+  assert.deepEqual(Array.from(inProgress.players), ["C"]);
+  assert.equal(inProgress.revealAt, 12500);
+  const completed = practice.drawSnapshot({ id: "example", reveals }, 15000, null, pool);
+  assert.deepEqual(Array.from(completed.players), ["C", "B", "A"]);
+  assert.equal(completed.revealAt, null);
+});
+
+test("the live stage mirrors the knockout slot order and marks byes as soon as revealed", () => {
+  const ordered = ["A", "B", "C", "D", "E", "F"];
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(stagePairings(ordered, ordered.length).map(({ home, away }) => ({ home, away })))),
+    JSON.parse(JSON.stringify(knockout.knockoutOpeningRound(ordered))),
+  );
+  const partial = stagePairings(ordered.slice(0, 1), ordered.length);
+  assert.equal(partial[0].home, "A");
+  assert.equal(partial[0].away, null);
+  assert.equal(partial[1].home, undefined);
 });

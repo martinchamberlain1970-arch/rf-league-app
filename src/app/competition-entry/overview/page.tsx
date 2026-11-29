@@ -122,6 +122,7 @@ export default async function CompetitionEntriesOverview() {
                       : "The league will confirm the format under Rule 30."}
                   </p> : null}
                   <p className="mt-3 text-xs text-slate-600">{open ? deadline ? `Entries close ${deadline} (UK time)` : "Entries open" : "Entries closed"}</p>
+                                  <Link href={`/official-draw/${id}`} className="mt-3 inline-block text-sm font-semibold text-teal-800 underline underline-offset-4">Watch live draw or replay</Link>
                 </article>
               );
             })}

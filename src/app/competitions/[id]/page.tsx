@@ -224,7 +224,7 @@ export default function CompetitionPage() {
         return false;
       }
       setWithdrawalRevision((revision) => revision + 1);
-      setMessage(action.action === "publish_draw" ? "Draw published." : "Approved entry added.");
+      setMessage("Approved entry added.");
       return true;
     } catch {
       setMessage("The competition could not be updated. Refresh to check before retrying.");
@@ -891,8 +891,7 @@ export default function CompetitionPage() {
                 ) : null}
                 {isSuperManager && entriesLoaded && competition.competition_format === "knockout" && !mickWhite && !matches.length ? (
                   <CompetitionOfficialDraw key={`draw-${id}`} competition={competition} entries={approvedEntries} pendingCount={pendingEntries.length}
-                    entryLabel={entryLabel} deadlines={deadlines}
-                    onPublish={(entryIds) => manageCompetition({ action: "publish_draw", entryIds })} />
+                    entryLabel={entryLabel} deadlines={deadlines} />
                 ) : null}
                 {entries.length > 0 ? (
                   <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">

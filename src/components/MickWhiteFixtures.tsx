@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
+import { knockoutRoundLabel } from "@/lib/knockout-draw";
 import { mickWhiteScoring } from "@/lib/public-competition-entry";
 import { supabase } from "@/lib/supabase";
 
@@ -34,7 +34,6 @@ export default function MickWhiteFixtures({ competitionId, canManage, entriesOpe
 }) {
   const [schedule, setSchedule] = useState<{ ties: Tie[]; legacy: CupFixture[]; names: Map<string, string>; approved: string[] } | null>(null);
   const [revision, setRevision] = useState(0);
-  const [confirmDraw, setConfirmDraw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -71,10 +70,9 @@ export default function MickWhiteFixtures({ competitionId, canManage, entriesOpe
     return () => { current = false; };
   }, [competitionId, canManage, revision, entryRevision]);
 
-  const save = async (action: { action: "publish_team_draw"; teamIds: string[] } | { action: "date_team_tie"; tieId: string; fixtureDate: string }) => {
+  const save = async (action: { action: "date_team_tie"; tieId: string; fixtureDate: string }) => {
     if (!supabase || busy) return;
     setBusy(true);
-    setConfirmDraw(false);
     setMessage("");
     try {
       const { data } = await supabase.auth.getSession();
@@ -87,7 +85,7 @@ export default function MickWhiteFixtures({ competitionId, canManage, entriesOpe
       const body = await response.json();
       if (!response.ok) throw new Error(body.error ?? "The cup update could not be saved.");
       setRevision((value) => value + 1);
-      setMessage(action.action === "publish_team_draw" ? "Official draw published." : "Agreed date saved. The match-night scorecard is ready for that date.");
+      setMessage("Agreed date saved. The match-night scorecard is ready for that date.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The cup update could not be saved.");
     } finally {
@@ -98,7 +96,6 @@ export default function MickWhiteFixtures({ competitionId, canManage, entriesOpe
   const ties = schedule?.ties ?? [];
   const totalRounds = ties.at(-1)?.round_no ?? 0;
   const teamName = (id: string | null) => id ? schedule?.names.get(id) ?? "League team" : "Awaiting result";
-  const countdown = schedule ? knockoutSize(schedule.approved.length) : null;
   const drawBlocked = entriesOpen ? "Close entries before running the draw." : pendingCount ? "Review all pending entries before running the draw."
     : (schedule?.approved.length ?? 0) < 4 ? "Rule 30 requires at least four approved teams for a standard knockout." : "";
   const actionClass = "rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
@@ -131,15 +128,11 @@ export default function MickWhiteFixtures({ competitionId, canManage, entriesOpe
       ) : null}
       {canManage && schedule && !ties.length && !schedule.legacy.length ? (
         <div className="space-y-2">
-          {drawBlocked ? <p className="text-sm text-slate-600">{drawBlocked}</p> : confirmDraw ? (
-            <>
-              <p className="text-sm">Publish the draw for {schedule.approved.length} teams across {countdown?.rounds} rounds?</p>
-              <div className="flex gap-2">
-                <button type="button" disabled={busy} className={actionClass} onClick={() => void save({ action: "publish_team_draw", teamIds: schedule.approved })}>Confirm and publish draw</button>
-                <button type="button" onClick={() => setConfirmDraw(false)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">Cancel</button>
-              </div>
-            </>
-          ) : <button type="button" disabled={busy} className={actionClass} onClick={() => setConfirmDraw(true)}>Run official draw</button>}
+          {drawBlocked ? <p className="text-sm text-slate-600">{drawBlocked}</p> : null}
+          <div className="flex flex-wrap gap-3">
+            <Link href={`/official-draw/${competitionId}/host`} className={actionClass}>Open live draw controls</Link>
+            <Link href={`/official-draw/${competitionId}`} className="rounded-lg px-3 py-2 text-sm font-semibold text-teal-800 underline">Public draw and replay</Link>
+          </div>
         </div>
       ) : null}
       {Array.from({ length: totalRounds }, (_, index) => index + 1).map((round) => (

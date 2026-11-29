@@ -5,6 +5,9 @@ export const practicePlayers = [
 
 export const practiceDrawPath = "/practice-draw/lee-ford";
 export const practiceReplayBucket = "practice-draw-replays";
+export const officialDrawPath = "/official-draw";
+export const officialDrawApi = "/api/official-draw";
+export const officialReplayBucket = "official-draw-replays";
 export const practiceDrawApi = "/api/practice-draw/lee-ford";
 
 export type PracticeBroadcast = {
@@ -14,6 +17,10 @@ export type PracticeBroadcast = {
   rollDurationMs: number | null;
   serverNow: number;
   videoUrl: string | null;
+  pool?: string[];
+  title?: string;
+  started?: boolean;
+  published?: boolean;
 };
 
 type PracticeDrawRow = {
@@ -23,8 +30,12 @@ type PracticeDrawRow = {
 };
 
 export function practiceSnapshot(row: PracticeDrawRow, now: number, videoUrl: string | null): PracticeBroadcast {
+  return drawSnapshot(row, now, videoUrl, practicePlayers);
+}
+
+export function drawSnapshot(row: Omit<PracticeDrawRow, "replay_path">, now: number, videoUrl: string | null, pool: readonly string[]): PracticeBroadcast {
   const next = row.reveals.findIndex(({ revealAt }) => Date.parse(revealAt) > now);
-  const players = row.reveals.slice(0, next < 0 ? undefined : next).map(({ seat }) => practicePlayers[seat]);
+  const players = row.reveals.slice(0, next < 0 ? undefined : next).map(({ seat }) => pool[seat]);
   const pending = next < 0 ? null : row.reveals[next];
   const revealAt = pending ? Date.parse(pending.revealAt) : null;
   const rollDurationMs = revealAt === null ? null : pending?.startedAt ? revealAt - Date.parse(pending.startedAt) : 2_800;
@@ -33,6 +44,7 @@ export function practiceSnapshot(row: PracticeDrawRow, now: number, videoUrl: st
 
 export function practicePollDelay(snapshot: PracticeBroadcast, pinned: boolean) {
   if (snapshot.revealAt !== null) return Math.max(90, snapshot.revealAt - snapshot.serverNow + 30);
-  if (snapshot.videoUrl) return pinned ? 0 : 15_000;
-  return snapshot.players.length === practicePlayers.length ? 2_000 : 650;
+  if (snapshot.videoUrl) return pinned && (snapshot.published ?? true) ? 0 : 15_000;
+  if (snapshot.started === false) return 2_000;
+  return snapshot.players.length === (snapshot.pool ?? practicePlayers).length ? 2_000 : 650;
 }

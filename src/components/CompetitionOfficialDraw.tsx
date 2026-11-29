@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { competitionDeadlineLabel, competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
 import { isLeagueCup, knockoutRosterProblems, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
@@ -9,35 +8,17 @@ import { entrantsRequired } from "@/lib/public-competition-entry";
 type Entry = { id: string; player_id: string; note?: string | null };
 type RoundDeadline = { round_no: number; deadline_at: string };
 
-export default function CompetitionOfficialDraw({ competition, entries, entryLabel, pendingCount, deadlines, onPublish }: {
-  competition: { name: string; match_mode?: string; signup_open?: boolean; signup_deadline?: string | null };
+export default function CompetitionOfficialDraw({ competition, entries, entryLabel, pendingCount, deadlines }: {
+  competition: { id: string; name: string; match_mode?: string; signup_open?: boolean; signup_deadline?: string | null };
   entries: Entry[];
   entryLabel: (entry: Entry) => string;
   pendingCount: number;
   deadlines: RoundDeadline[];
-  onPublish: (entryIds: string[]) => Promise<boolean>;
 }) {
-  const [confirmation, setConfirmation] = useState<string | null>(null);
-  const [publishing, setPublishing] = useState(false);
   const { rounds } = knockoutSize(entries.length);
-  const ids = entries.map((entry) => entry.id);
-  const snapshot = [...ids].sort().join(",");
-  const confirming = confirmation === snapshot;
   const minimum = isLeagueCup(competition.name) ? 4 : 2;
   const { incomplete, duplicated } = knockoutRosterProblems(entries, entrantsRequired(competition));
   const entriesOpen = competition.signup_open && competitionEntriesOpen(competition.signup_deadline);
-  const blocked = entriesOpen || pendingCount > 0 || entries.length < minimum || incomplete.length > 0 || duplicated;
-
-  async function publish() {
-    setPublishing(true);
-    try {
-      await onPublish(ids);
-    } finally {
-      setPublishing(false);
-      setConfirmation(null);
-    }
-  }
-
   return (
     <section id="official-draw" className="mt-4 scroll-mt-28 rounded-xl border border-slate-200 bg-slate-50 p-4">
       <h3 className="font-semibold text-slate-900">Official draw</h3>
@@ -63,19 +44,9 @@ export default function CompetitionOfficialDraw({ competition, entries, entryLab
           <Link href="/league?view=knockouts" className="mt-2 inline-block font-semibold text-teal-800 underline">Manage round deadlines</Link>
         </details>
       ) : null}
-      {confirming ? (
-        <p role="status" className="mt-3 text-sm text-slate-800">
-          Confirming will generate the pairings and publish the opening fixtures for this competition.
-        </p>
-      ) : null}
-      <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" disabled={publishing || Boolean(blocked)}
-          onClick={() => confirming ? void publish() : setConfirmation(snapshot)}
-          className="rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
-          {publishing ? "Running draw…" : confirming ? "Confirm and publish draw" : "Run official draw"}
-        </button>
-        {confirming ? <button type="button" disabled={publishing} onClick={() => setConfirmation(null)}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold">Cancel</button> : null}
+      <div className="mt-3 flex flex-wrap gap-3">
+        <Link href={`/official-draw/${competition.id}/host`} className="rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white">Open live draw controls</Link>
+        <Link href={`/official-draw/${competition.id}`} className="rounded-lg px-3 py-2 text-sm font-semibold text-teal-800 underline">Public draw and replay</Link>
       </div>
     </section>
   );
