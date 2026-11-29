@@ -1,11 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
+import { drawSnapshot } from "@/lib/lee-ford-practice";
 import { requireSuperUser } from "@/lib/server-role";
 
-export async function GET(request: NextRequest) {
-  const reply = (body: unknown, status = 200) => NextResponse.json(body, {
-    status, headers: { "Cache-Control": "private, no-store" },
-  });
+const reply = (body: unknown, status = 200) => NextResponse.json(body, {
+  status, headers: { "Cache-Control": "private, no-store", Vary: "Authorization" },
+});
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const selection = "id,pool,pending,reveals";
+
+async function authorize(request: NextRequest) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
   if (!token) return reply({ error: "Sign in to load the Lee Ford entries." }, 401);
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -17,6 +21,45 @@ export async function GET(request: NextRequest) {
   const db = createClient(url, serviceKey, { auth: { persistSession: false } });
   try { await requireSuperUser(db, user); }
   catch { return reply({ error: "System Owner access is required to view this rehearsal." }, 403); }
+
+  return { db, ownerId: user.id };
+}
+
+type Authorized = Exclude<Awaited<ReturnType<typeof authorize>>, NextResponse>;
+
+async function readRehearsal({ db, ownerId }: Authorized, id: string) {
+  const { data, error } = await db.from("lee_ford_private_rehearsals").select(selection)
+    .eq("id", id).eq("owner_user_id", ownerId).gt("expires_at", new Date().toISOString()).maybeSingle();
+  if (error) return reply({ error: "The rehearsal could not be loaded." }, 503);
+  if (!data) return reply({ error: "This rehearsal has expired or belongs to another account." }, 404);
+  return reply({ ...drawSnapshot(data, Date.now(), null, data.pool), pool: data.pool, pending: data.pending });
+}
+
+export async function GET(request: NextRequest) {
+  const auth = await authorize(request);
+  if (auth instanceof NextResponse) return auth;
+  const id = request.nextUrl.searchParams.get("session");
+  if (!id || !uuid.test(id)) return reply({ error: "Choose a private rehearsal." }, 400);
+  return readRehearsal(auth, id);
+}
+
+export async function POST(request: NextRequest) {
+  const auth = await authorize(request);
+  if (auth instanceof NextResponse) return auth;
+  const { db, ownerId } = auth;
+  const body = await request.json().catch(() => null);
+  if (body?.action === "draw") {
+    const { id, expectedCount } = body;
+    if (typeof id !== "string" || !uuid.test(id) || !Number.isInteger(expectedCount) || expectedCount < 0) {
+      return reply({ error: "Refresh the rehearsal before drawing again." }, 400);
+    }
+    const { error } = await db.rpc("reveal_lee_ford_private_entrant", {
+      p_session_id: id, p_owner_id: ownerId, p_expected_count: expectedCount,
+    });
+    if (error) return reply({ error: "The entrant could not be revealed. Check the rehearsal is still open." }, 409);
+    return readRehearsal(auth, id);
+  }
+  if (body?.action !== "new") return reply({ error: "Choose a rehearsal action." }, 400);
 
   const [seasons, competitions] = await Promise.all([
     db.from("league_seasons").select("name").eq("is_active", true).eq("is_published", true),
@@ -54,5 +97,8 @@ export async function GET(request: NextRequest) {
     return unique;
   });
   const pending = [...entrants.values()].filter((status) => status === "pending").length;
-  return reply({ pool, pending });
+  const { data, error } = await db.from("lee_ford_private_rehearsals").insert({ owner_user_id: ownerId, pool, pending })
+    .select(selection).single();
+  if (error || !data) return reply({ error: "The private rehearsal could not be created." }, 503);
+  return reply({ ...drawSnapshot(data, Date.now(), null, pool), pool, pending });
 }

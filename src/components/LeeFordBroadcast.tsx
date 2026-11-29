@@ -188,14 +188,19 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   );
 }
 
-export default function LeeFordBroadcast({ host = false, sessionId, competitionId, privateRehearsal = false }: {
-  host?: boolean; sessionId?: string; competitionId?: string; privateRehearsal?: boolean;
+export default function LeeFordBroadcast({ host = false, sessionId, competitionId, privateRehearsal = false, privateWatch = false }: {
+  host?: boolean; sessionId?: string; competitionId?: string; privateRehearsal?: boolean; privateWatch?: boolean;
 }) {
   const [broadcast, setBroadcast] = useState<PracticeBroadcast | null>(null);
   const [issue, setIssue] = useState("");
   const [loadingEntrants, setLoadingEntrants] = useState(false);
   const [pendingEntrants, setPendingEntrants] = useState(0);
-  const privateTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [linkMessage, setLinkMessage] = useState("");
+  const privateSession = privateRehearsal ? broadcast?.id ?? sessionId : undefined;
+  const privatePath = `${practiceDrawPath}/entrants`;
+  const privateWatchPath = privateSession ? `${privatePath}/${privateSession}` : null;
+  const privateReturnPath = privateWatch && privateWatchPath ? privateWatchPath
+    : privateSession ? `${privatePath}?session=${privateSession}` : privatePath;
   const changedAt = useRef(0);
   const accepted = useRef<PracticeBroadcast | null>(null);
   const stage = useRef<HTMLCanvasElement>(null);
@@ -248,50 +253,40 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     accept(value);
   }, [accept]);
 
-  useEffect(() => () => clearTimeout(privateTimer.current), []);
-
-  async function loadEntrants() {
+  async function runPrivateRehearsal(action: "new" | "draw") {
+    const current = accepted.current;
+    if (loadingEntrants || (action === "draw" && (!current || current.revealAt !== null || settling))) return;
     setLoadingEntrants(true);
     setIssue("");
     try {
-      const { data } = await supabase?.auth.getSession() ?? { data: null };
-      if (!data?.session) throw new Error("Sign in as System Owner to load the Lee Ford entries.");
-      const response = await fetch(`${practiceDrawApi}/entrants`, {
-        headers: { Authorization: `Bearer ${data.session.access_token}` }, cache: "no-store",
+      const result = await hostRequest(`${practiceDrawApi}/entrants`, {
+        action, id: current?.id, expectedCount: current?.players.length,
       });
-      const roster = await response.json();
-      if (!response.ok) throw new Error(roster.error ?? "The entrant list is unavailable.");
-      setPendingEntrants(roster.pending);
-      setView(null);
-      accept({ id: crypto.randomUUID(), pool: roster.pool, players: [], revealAt: null, rollDurationMs: null, serverNow: Date.now(), videoUrl: null });
+      setPendingEntrants(result.pending);
+      if (action === "new") {
+        setLinkMessage("");
+        setView(null);
+        window.history.replaceState(null, "", `${privatePath}?session=${result.id}`);
+      }
+      onHostUpdate(result);
     } catch (error) {
-      setIssue(error instanceof Error ? error.message : "The entrant list is unavailable.");
+      setIssue(error instanceof Error ? error.message : "The rehearsal could not be updated.");
     } finally {
       setLoadingEntrants(false);
     }
   }
 
-  function revealPrivateEntrant() {
-    const current = accepted.current;
-    if (!current?.pool || current.revealAt !== null || settling) return;
-    const remaining = current.pool.filter((entrant) => !current.players.includes(entrant));
-    if (!remaining.length) return;
-    const entrant = remaining[Math.floor(Math.random() * remaining.length)];
-    const finish = () => accept({
-      ...current, players: [...current.players, entrant], revealAt: null, rollDurationMs: null, serverNow: Date.now(),
-    });
-    if (remaining.length === 1) {
-      finish();
-    } else {
-      const now = Date.now();
-      const duration = 4_000 + Math.floor(Math.random() * 2_501);
-      accept({ ...current, revealAt: now + duration, rollDurationMs: duration, serverNow: now });
-      privateTimer.current = setTimeout(finish, duration);
+  async function copyPrivateWatchLink(path: string) {
+    try {
+      await navigator.clipboard.writeText(new URL(path, window.location.origin).href);
+      setLinkMessage("Private watch link copied.");
+    } catch {
+      setLinkMessage("Open the private watch page and copy its address.");
     }
   }
 
   useEffect(() => {
-    if (privateRehearsal) return;
+    if (privateRehearsal && !privateSession) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let fetching = false;
@@ -305,12 +300,23 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       try {
         if (document.visibilityState !== "hidden") {
           const pinnedSession = sessionId ?? (!host ? accepted.current?.id : undefined);
-          const url = officialUrl ?? (pinnedSession ? `${practiceDrawApi}?session=${encodeURIComponent(pinnedSession)}` : practiceDrawApi);
-          const response = await fetch(url, { signal: controller.signal });
+          const url = privateSession ? `${practiceDrawApi}/entrants?session=${encodeURIComponent(privateSession)}`
+            : officialUrl ?? (pinnedSession ? `${practiceDrawApi}?session=${encodeURIComponent(pinnedSession)}` : practiceDrawApi);
+          let headers: HeadersInit | undefined;
+          if (privateSession) {
+            const { data } = await supabase?.auth.getSession() ?? { data: null };
+            if (!data?.session) throw new Error("Sign in with the same System Owner account to open this rehearsal.");
+            headers = { Authorization: `Bearer ${data.session.access_token}` };
+          }
+          const response = await fetch(url, { signal: controller.signal, headers, cache: "no-store" });
           const value = await response.json();
           if (!response.ok) throw new Error(value.error ?? "Waiting to reconnect.");
-          if (!disposed && changedAt.current === generation) accept(value);
-          delay = practicePollDelay(value, Boolean(pinnedSession || competitionId));
+          if (!disposed && changedAt.current === generation) {
+            if (privateSession) setPendingEntrants(value.pending);
+            accept(value);
+          }
+          delay = privateSession && value.players.length === value.pool?.length ? 0
+            : practicePollDelay(value, Boolean(pinnedSession || competitionId));
         }
       } catch (error) {
         if (!disposed) setIssue(error instanceof Error ? error.message : "Waiting to reconnect.");
@@ -331,7 +337,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
     };
-  }, [accept, competitionId, host, privateRehearsal, sessionId]);
+  }, [accept, competitionId, host, privateRehearsal, privateSession, sessionId]);
 
   useEffect(() => {
     const context = stage.current?.getContext("2d");
@@ -417,7 +423,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const revealLabel = caption ? [caption.phase, caption.slot].filter(Boolean).join(" · ") : total ? `Entry ${position} of ${total}` : null;
   const state = complete && !rolling ? "Draw complete" : rolling || players.length || broadcast?.started
     ? competitionId ? "Live draw" : privateRehearsal ? "Rehearsal in progress" : "Live rehearsal"
-    : privateRehearsal ? broadcast ? "Ready to rehearse" : "Load entries to begin" : "Waiting for the host";
+    : privateRehearsal ? broadcast ? "Ready to rehearse" : privateSession ? "Opening rehearsal" : "Load entries to begin" : "Waiting for the host";
 
   const activeView = view && view.id === broadcast?.id ? view.mode : "stage";
   const showLadder = activeView === "ladder" && complete && !rolling;
@@ -455,19 +461,27 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           ) : null}
           <button type="button" onClick={() => void togglePresentation()}>{presentation ? "Exit full screen" : "Full screen"}</button>
         </div>
-        {privateRehearsal && !showResults ? (
-          <aside className={styles.host} aria-label="Private rehearsal controls">
+        {privateRehearsal && !showResults && (!privateWatch || !broadcast) ? (
+          <aside className={styles.host} aria-label={privateWatch ? "Private viewing access" : "Private rehearsal controls"}>
             <div className={styles.actions}>
-              {broadcast && !complete ? (
-                <button className={styles.primary} type="button" disabled={rolling} onClick={revealPrivateEntrant}>{rolling ? "Drawing…" : total - players.length === 1 ? "Reveal last entry" : "Draw player"}</button>
-              ) : (
-                <button className={styles.primary} type="button" disabled={loadingEntrants} onClick={() => void loadEntrants()}>
-                  {loadingEntrants ? "Loading entries…" : complete ? "Start another rehearsal" : "Load current entries"}
+              {!privateWatch && (broadcast && !complete ? (
+                <button className={styles.primary} type="button" disabled={loadingEntrants || rolling} onClick={() => void runPrivateRehearsal("draw")}>
+                  {loadingEntrants || rolling ? "Drawing…" : total - players.length === 1 ? "Reveal last entry" : "Draw player"}
                 </button>
-              )}
-              {!broadcast && <Link href={`/auth/sign-in?next=${encodeURIComponent(practiceDrawPath + "/entrants")}`}>Sign in</Link>}
+              ) : (
+                <button className={styles.primary} type="button" disabled={loadingEntrants || Boolean(privateSession && !broadcast && !issue)} onClick={() => void runPrivateRehearsal("new")}>
+                  {loadingEntrants ? "Loading entries…" : complete || privateSession ? "Start another rehearsal" : "Load current entries"}
+                </button>
+              ))}
+              {!privateWatch && broadcast && privateWatchPath ? (
+                <>
+                  <button type="button" onClick={() => void copyPrivateWatchLink(privateWatchPath)}>Copy private watch link</button>
+                  <Link href={privateWatchPath} target="_blank" rel="noreferrer">Open private watch page ↗</Link>
+                </>
+              ) : null}
+              {!broadcast && <Link href={`/auth/sign-in?next=${encodeURIComponent(privateReturnPath)}`}>Sign in</Link>}
             </div>
-            <p>Practice pairings are visible only in this tab.</p>
+            <p aria-live="polite">{linkMessage || "Use the same System Owner account on both devices. The rehearsal link expires after 24 hours."}</p>
           </aside>
         ) : null}
         {host && broadcast ? (

@@ -10,9 +10,14 @@ import MessageModal from "@/components/MessageModal";
 import { isAdministratorRole } from "@/lib/app-roles";
 
 function readNextPath(): string {
-  if (typeof window === "undefined") return "/";
   const raw = new URLSearchParams(window.location.search).get("next");
-  return raw || "/";
+  if (!raw?.startsWith("/")) return "/";
+  try {
+    const destination = new URL(raw, window.location.origin);
+    return destination.origin === window.location.origin ? destination.pathname + destination.search + destination.hash : "/";
+  } catch {
+    return "/";
+  }
 }
 
 function readSignupState(): string | null {
@@ -30,7 +35,6 @@ function hasDob(dob: string | null | undefined) {
 
 export default function SignInPage() {
   const router = useRouter();
-  const nextPath = useMemo(() => readNextPath(), []);
   const signupState = useMemo(() => readSignupState(), []);
   const resetState = useMemo(() => readResetState(), []);
   const [busy, setBusy] = useState(false);
@@ -48,6 +52,7 @@ export default function SignInPage() {
 
   const onSignIn = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const nextPath = readNextPath();
     setMessage(null);
     const credentials = new FormData(e.currentTarget);
     const email = String(credentials.get("email") ?? "");
