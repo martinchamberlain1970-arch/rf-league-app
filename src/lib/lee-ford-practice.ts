@@ -52,6 +52,18 @@ export function drawSnapshot(row: Omit<PracticeDrawRow, "replay_path">, now: num
   return { id: row.id, players, revealAt, rollDurationMs, serverNow: now, videoUrl };
 }
 
+export function shouldAcceptDrawSnapshot(previous: PracticeBroadcast | null, next: PracticeBroadcast) {
+  if (!previous || previous.id !== next.id) return true;
+  // A read can be timestamped after a reveal request while still carrying the older row.
+  const progress = (snapshot: PracticeBroadcast) => snapshot.players.length * 2 + Number(snapshot.revealAt !== null);
+  const progressChange = progress(next) - progress(previous);
+  if (progressChange !== 0) return progressChange > 0;
+  if ((previous.videoUrl && !next.videoUrl) || (previous.published && !next.published) || (previous.started && !next.started)) return false;
+  return previous.serverNow <= next.serverNow &&
+    (previous.revealAt !== next.revealAt || previous.rollDurationMs !== next.rollDurationMs ||
+      previous.videoUrl !== next.videoUrl || previous.started !== next.started || previous.published !== next.published);
+}
+
 export function practicePollDelay(snapshot: PracticeBroadcast, pinned: boolean) {
   if (snapshot.revealAt !== null) return Math.max(90, snapshot.revealAt - snapshot.serverNow + 30);
   if (snapshot.videoUrl) return pinned && (snapshot.published ?? true) ? 0 : 15_000;

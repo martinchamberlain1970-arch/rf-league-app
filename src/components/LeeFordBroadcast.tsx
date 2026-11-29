@@ -6,7 +6,7 @@ import DrawBracket from "./DrawBracket";
 import DrawLadder from "./DrawLadder";
 import useAdminStatus from "@/components/useAdminStatus";
 import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
-import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, type PracticeBroadcast } from "@/lib/lee-ford-practice";
+import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, shouldAcceptDrawSnapshot, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
 import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, practiceRevealCaption, stagePairings, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
@@ -17,11 +17,19 @@ type StageRef = RefObject<HTMLCanvasElement | null>;
 async function hostRequest(api: string, action: Record<string, unknown>) {
   const { data } = await supabase?.auth.getSession() ?? { data: null };
   if (!data?.session) throw new Error("Sign in to host this draw.");
-  const response = await fetch(api, {
+  const options = {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${data.session.access_token}` },
     body: JSON.stringify(action),
-  });
+  };
+  let response: Response;
+  try {
+    response = await fetch(api, options);
+  } catch (error) {
+    if (action.action !== "draw" || !(error instanceof TypeError)) throw error;
+    // The draw request includes the same expected count, so a network retry cannot deal another entrant.
+    response = await fetch(api, options);
+  }
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? "The broadcast could not be updated.");
   return result;
@@ -47,6 +55,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   const limitMb = official ? 40 : practiceReplayLimitMb;
   const allowed = official ? canManageLeagueRole(admin.role) : isSuperRole(admin.role);
   const started = Boolean(broadcast.players.length || broadcast.revealAt !== null);
+  const revealing = broadcast.revealAt !== null || settling;
 
   const saveReplay = useCallback(async (recording: PracticeVideo) => {
     if (!supabase) return;
@@ -146,7 +155,9 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
         {official && !broadcast.started ? (
           <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void run("start")}>Start official draw</button>
         ) : (!complete && (official || !started || recordingActive)) ? (
-          <button className={styles.primary} type="button" disabled={Boolean(busy) || broadcast.revealAt !== null || settling} onClick={() => void run("draw")}>{total - broadcast.players.length === 1 ? "Reveal last entry" : "Draw player"}</button>
+          <button className={`${styles.primary} ${styles.drawButton}`} type="button" disabled={Boolean(busy) || revealing} onClick={() => void run("draw")}>
+            {busy === "draw" ? "Starting draw…" : revealing ? "Drawing…" : total - broadcast.players.length === 1 ? "Reveal last entry" : "Draw player"}
+          </button>
         ) : complete && (recordingActive || busy === "replay") ? (
           <button className={styles.primary} type="button" disabled>Publishing replay…</button>
         ) : hasVideo && !broadcast.videoUrl ? (
@@ -214,9 +225,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const accept = useCallback((value: PracticeBroadcast) => {
     setIssue("");
     const previous = accepted.current;
-    if (previous?.id === value.id && (previous.serverNow > value.serverNow ||
-      (previous.players.length === value.players.length && previous.revealAt === value.revealAt &&
-        previous.rollDurationMs === value.rollDurationMs && previous.videoUrl === value.videoUrl && previous.started === value.started && previous.published === value.published))) return;
+    if (!shouldAcceptDrawSnapshot(previous, value)) return;
     accepted.current = value;
     setSettling(Boolean(previous?.id === value.id && previous.revealAt !== null && value.revealAt === null &&
       value.players.length === previous.players.length + 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));

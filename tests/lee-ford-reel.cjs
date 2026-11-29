@@ -138,3 +138,13 @@ test("practice calls out all byes, then the true bracket match number and side o
   const noByes = stagePairings(practice.practicePlayers, 8);
   assert.equal(practiceRevealCaption(noByes, 1).slot, "Match 1 · Home");
 });
+
+test("a first reveal takes precedence over a later-timestamped poll of the waiting draw", () => {
+  const waiting = { id: "practice", players: [], revealAt: null, serverNow: 12 };
+  const rolling = { ...waiting, revealAt: 5000, serverNow: 10 };
+  const revealed = { ...waiting, players: ["A"], serverNow: 15 };
+  assert.equal(practice.shouldAcceptDrawSnapshot(waiting, rolling), true);
+  assert.equal(practice.shouldAcceptDrawSnapshot(rolling, { ...waiting, serverNow: 14 }), false);
+  assert.equal(practice.shouldAcceptDrawSnapshot(rolling, revealed), true);
+  assert.equal(practice.shouldAcceptDrawSnapshot(revealed, { ...rolling, serverNow: 16 }), false);
+});
