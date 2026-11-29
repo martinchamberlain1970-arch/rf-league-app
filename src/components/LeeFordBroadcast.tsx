@@ -6,7 +6,7 @@ import useAdminStatus from "@/components/useAdminStatus";
 import { isSuperRole } from "@/lib/app-roles";
 import { practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { paintPracticeStage, practiceReelLanding, practiceReelOffset, reelLandingDuration, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
@@ -63,7 +63,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   }, [broadcast.id, onUpdate]);
 
   useEffect(() => {
-    if (!allowed || !complete || !recordingActive || broadcast.videoUrl) return;
+    if (!allowed || !complete || !recordingActive || settling || broadcast.videoUrl) return;
     const timer = setTimeout(() => {
       const recording = capture.current;
       capture.current = null;
@@ -83,7 +83,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
       });
     }, 1_500);
     return () => clearTimeout(timer);
-  }, [allowed, complete, recordingActive, broadcast.videoUrl, saveReplay]);
+  }, [allowed, complete, recordingActive, settling, broadcast.videoUrl, saveReplay]);
 
   useEffect(() => {
     if (!recordingActive && busy !== "replay" && !(hasVideo && !broadcast.videoUrl)) return;
@@ -167,6 +167,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
   const accepted = useRef<PracticeBroadcast | null>(null);
   const stage = useRef<HTMLCanvasElement>(null);
   const activeRoll = useRef<{ id: string; players: string[]; offset: number } | null>(null);
+  const settledRoll = useRef<{ id: string; winner: string; players: string[]; offset: number } | null>(null);
   const [settling, setSettling] = useState(false);
 
   const accept = useCallback((value: PracticeBroadcast) => {
@@ -237,43 +238,53 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const previous = activeRoll.current;
     const winner = players.at(-1);
-    let interval: ReturnType<typeof setInterval> | undefined;
+    let animation = 0;
+    let stillTimer: ReturnType<typeof setInterval> | undefined;
     if (broadcast && revealAt !== null) {
+      settledRoll.current = null;
       const roll = () => {
         const elapsed = duration - (revealAt - serverNow) + performance.now() - started;
-        const offset = practiceReelOffset(elapsed, duration);
+        const offset = practiceReelOffset(elapsed);
         activeRoll.current = { id: broadcast.id, players, offset };
         paintPracticeStage(context, players, offset, reduced);
+        animation = requestAnimationFrame(roll);
       };
-      roll();
-      interval = setInterval(roll, reduced ? 200 : 34);
+      if (reduced) paintPracticeStage(context, players, 0, true);
+      else roll();
     } else {
-      const still = () => paintPracticeStage(context, players, null, reduced);
       activeRoll.current = null;
+      const still = () => {
+        const settled = settledRoll.current;
+        if (settled && settled.id === broadcast?.id && settled.winner === winner) {
+          paintPracticeStage(context, players, settled.offset, reduced, settled.players);
+        } else {
+          paintPracticeStage(context, players, null, reduced);
+        }
+      };
       if (previous && previous.id === broadcast?.id && players.length === previous.players.length + 1 && winner && !reduced) {
-        const target = practiceReelLanding(previous.players, previous.offset, winner);
+        const { target, duration: brakingDuration } = practiceReelLanding(previous.players, previous.offset, winner);
         const land = () => {
-          const progress = Math.min(1, (performance.now() - started) / reelLandingDuration);
-          const offset = previous.offset + (target - previous.offset) * (1 - (1 - progress) ** 3);
-          paintPracticeStage(context, previous.players, offset, false);
+          const progress = brakingDuration ? (performance.now() - started) / brakingDuration : 1;
+          if (progress >= 1) {
+            settledRoll.current = { id: previous.id, winner, players: previous.players, offset: target };
+            still();
+            setSettling(false);
+            if (host) stillTimer = setInterval(still, 200);
+            return;
+          }
+          paintPracticeStage(context, previous.players, practiceReelBrakingOffset(previous.offset, target, progress), false);
+          animation = requestAnimationFrame(land);
         };
         land();
-        interval = setInterval(land, 34);
-        const finish = setTimeout(() => {
-          clearInterval(interval);
-          still();
-          setSettling(false);
-          if (host) interval = setInterval(still, 200);
-        }, reelLandingDuration);
-        return () => {
-          clearTimeout(finish);
-          clearInterval(interval);
-        };
+      } else {
+        still();
+        if (host) stillTimer = setInterval(still, 200);
       }
-      still();
-      if (host) interval = setInterval(still, 200);
     }
-    return () => clearInterval(interval);
+    return () => {
+      cancelAnimationFrame(animation);
+      clearInterval(stillTimer);
+    };
   }, [broadcast, host]);
 
   const players = broadcast?.players ?? [];

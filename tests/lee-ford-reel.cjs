@@ -13,27 +13,37 @@ function load(path, dependencies = {}) {
 }
 
 const practice = load("src/lib/lee-ford-practice.ts");
-const { paintPracticeStage, practiceReelOffset, practiceReelLanding } = load(
+const { paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset } = load(
   "src/lib/lee-ford-stage.ts", { "./lee-ford-practice": practice },
 );
 
-test("the reel keeps moving until it can land on the drawn name", () => {
-  for (const duration of [6_000, 10_500, 15_000]) {
-    const offset = practiceReelOffset(duration + 250, duration);
-    assert.ok(offset > practiceReelOffset(duration, duration));
+test("the reel brakes forward from its current speed and holds the same final frame", () => {
+  const currentSpeed = practiceReelOffset(1);
+  const epsilon = 0.001;
+  for (const elapsed of [6_250, 10_750, 15_250]) {
+    const offset = practiceReelOffset(elapsed);
     for (let drawn = 0; drawn < practice.practicePlayers.length; drawn++) {
       const previous = practice.practicePlayers.slice(0, drawn);
       for (const winner of practice.practicePlayers.slice(drawn)) {
-        const namesAtCentre = [];
+        const { target, duration } = practiceReelLanding(previous, offset, winner);
+        const at = (milliseconds) => practiceReelBrakingOffset(offset, target, milliseconds / duration);
+        assert.equal(at(0), offset);
+        assert.equal(at(duration), target);
+        assert.ok(Math.abs((at(epsilon) - offset) / epsilon - currentSpeed) < 0.00001);
+        assert.ok((target - at(duration - epsilon)) / epsilon < 0.00001);
+        const offsets = [0, 0.25, 0.5, 0.75, 1].map((fraction) => at(duration * fraction));
+        assert.ok(offsets.every((position, index) => index === 0 || position > offsets[index - 1]));
+
+        const names = [];
         const canvas = new Proxy({
           createRadialGradient() { return { addColorStop() {} }; },
-          fillText(name, x, y) { if (y === 294) namesAtCentre.push(name); },
-        }, { get: (target, key) => target[key] ?? (() => {}) });
-        const landing = practiceReelLanding(previous, offset, winner);
-        assert.ok(landing >= offset);
-        paintPracticeStage(canvas, previous, landing, false);
-        paintPracticeStage(canvas, [...previous, winner], null, false);
-        assert.deepEqual(namesAtCentre, [winner, winner]);
+          fillText(name, x, y) { if (y >= 154 && y <= 434) names.push({ name, y }); },
+        }, { get: (object, key) => object[key] ?? (() => {}) });
+        paintPracticeStage(canvas, previous, target, false);
+        const finalRollingFrame = names.splice(0);
+        paintPracticeStage(canvas, [...previous, winner], target, false, previous);
+        assert.deepEqual(names, finalRollingFrame);
+        assert.equal(names.find(({ y }) => y === 294)?.name, winner);
       }
     }
   }
