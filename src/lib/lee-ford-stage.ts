@@ -9,6 +9,7 @@ export const reelCenter = 263;
 
 const reelSpeed = 0.0055;
 export const reelTipReturnDuration = 480;
+export const finalNameHoldMs = 1_200;
 
 export function practiceReelOffset(elapsed: number) {
   return Math.max(0, elapsed) * reelSpeed;
@@ -134,12 +135,14 @@ export function paintPracticeStage(
   settledFromPlayers?: readonly string[],
   pool: readonly string[] = practicePlayers,
   title?: string,
+  holdFinalName = false,
 ) {
   const rolling = offset !== null && !settledFromPlayers;
   const remaining = pool.filter((player) => !(settledFromPlayers ?? players).includes(player));
   const latest = players.at(-1);
   const ready = !rolling && players.length === 0;
   const complete = !rolling && !ready && players.length === pool.length;
+  const endCard = complete && !holdFinalName;
   const position = Math.min(players.length + (rolling || ready ? 1 : 0), pool.length);
   const pairs = stagePairings(players, pool.length);
   const caption = !title && pairs.length ? practiceRevealCaption(pairs, position) : null;
@@ -161,9 +164,9 @@ export function paintPracticeStage(
   text(title ? "RACK & FRAME  /  OFFICIAL DRAW" : "RACK & FRAME  /  PRACTICE DRAW", 480, 46, "700 22px", "#93ddbf");
   text(title ?? "Lee Ford Singles", 480, 98, "800 56px", "#faf5e8");
   const { byes } = knockoutSize(pool.length);
-  if (caption) {
+  if (caption && !endCard) {
     text(caption.phase.toUpperCase(), 480, 151, "750 26px", "#93ddbf");
-  } else if (pool.length) {
+  } else if (pool.length && !endCard) {
     text(`${position <= byes ? "BYE SLOT  /  " : ""}ENTRY ${position} OF ${pool.length}`, 480, 151, "700 22px", "#93ddbf");
   }
 
@@ -179,7 +182,9 @@ export function paintPracticeStage(
   context.lineWidth = 2;
   context.strokeRect(107, reelCenter - 28, 746, 56);
 
-  if (offset !== null && remaining.length && !reducedMotion) {
+  if (endCard) {
+    text("DRAW COMPLETE", 480, reelCenter, "800 52px", "#fff0cb", 716);
+  } else if (offset !== null && remaining.length && !reducedMotion) {
     const base = Math.floor(offset);
     for (let delta = -2; delta <= 2; delta++) {
       const item = (base + delta + remaining.length * 2) % remaining.length;
@@ -193,13 +198,12 @@ export function paintPracticeStage(
   }
   context.restore();
 
-  if (caption && !ready) {
+  if (caption && !ready && !endCard) {
     text((caption.slot ?? (rolling ? "DRAWING BYES" : "THROUGH TO THE NEXT ROUND")).toUpperCase(),
       480, 354, "800 27px", "#fff0cb", 430);
   }
-  if (complete) {
-    text("DRAW COMPLETE", 480, 541, "800 32px", "#fff0cb");
-    text(`${players.length} ENTRIES DRAWN`, 480, 582, "700 19px", "#93ddbf");
+  if (endCard) {
+    text(`${players.length} ENTRIES DRAWN`, 480, 563, "700 24px", "#93ddbf");
   } else if (!caption || ready) {
     text(rolling ? "DRAWING PLAYER" : ready ? "WAITING FOR THE HOST" : "PLAYER DRAWN",
       480, 563, "700 21px", "#93ddbf");

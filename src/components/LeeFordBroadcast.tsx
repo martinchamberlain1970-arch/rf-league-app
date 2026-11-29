@@ -8,7 +8,7 @@ import useAdminStatus from "@/components/useAdminStatus";
 import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
 import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, shouldAcceptDrawSnapshot, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, practiceRevealCaption, stagePairings, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { finalNameHoldMs, paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, practiceRevealCaption, stagePairings, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
@@ -98,7 +98,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
         setRecordingActive(false);
         setMessage(official ? "The live recording could not be saved." : "The live recording could not be saved. Start a new rehearsal in desktop Chrome.");
       });
-    }, 1_500);
+    }, finalNameHoldMs + 1_500);
     return () => clearTimeout(timer);
   }, [allowed, complete, recordingActive, settling, broadcast.videoUrl, saveReplay, official]);
 
@@ -218,6 +218,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       await screen.current?.requestFullscreen?.().catch(() => undefined);
     }
   }
+  const finalNameUntil = useRef(0);
   const activeRoll = useRef<{ id: string; players: string[]; offset: number } | null>(null);
   const settledRoll = useRef<{ id: string; winner: string; players: string[]; offset: number } | null>(null);
   const [settling, setSettling] = useState(false);
@@ -226,9 +227,14 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     setIssue("");
     const previous = accepted.current;
     if (!shouldAcceptDrawSnapshot(previous, value)) return;
+    const total = (value.pool ?? practicePlayers).length;
+    if (previous?.id !== value.id || value.players.length < total) finalNameUntil.current = 0;
+    if (previous?.id === value.id && previous.players.length < total && value.players.length === total) {
+      finalNameUntil.current = performance.now() + finalNameHoldMs;
+    }
     accepted.current = value;
     setSettling(Boolean(previous?.id === value.id && previous.revealAt !== null && value.revealAt === null &&
-      value.players.length === previous.players.length + 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+      value.players.length < total && value.players.length === previous.players.length + 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));
     setBroadcast(value);
   }, []);
 
@@ -294,6 +300,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     const winner = players.at(-1);
     let animation = 0;
     let stillTimer: ReturnType<typeof setInterval> | undefined;
+    let endCardTimer: ReturnType<typeof setTimeout> | undefined;
     if (broadcast && revealAt !== null) {
       settledRoll.current = null;
       const roll = () => {
@@ -308,14 +315,15 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     } else {
       activeRoll.current = null;
       const still = () => {
+        const holdFinalName = performance.now() < finalNameUntil.current;
         const settled = settledRoll.current;
         if (settled && settled.id === broadcast?.id && settled.winner === winner) {
-          paintPracticeStage(context, players, settled.offset, reduced, settled.players, pool, title);
+          paintPracticeStage(context, players, settled.offset, reduced, settled.players, pool, title, holdFinalName);
         } else {
-          paintPracticeStage(context, players, null, reduced, undefined, pool, title);
+          paintPracticeStage(context, players, null, reduced, undefined, pool, title, holdFinalName);
         }
       };
-      if (previous && previous.id === broadcast?.id && players.length === previous.players.length + 1 && winner && !reduced) {
+      if (previous && previous.id === broadcast?.id && players.length < pool.length && players.length === previous.players.length + 1 && winner && !reduced) {
         const { target, duration: brakingDuration } = practiceReelLanding(previous.players, previous.offset, winner, pool);
         const tip = reelTipsForward(pool, winner, previous.players.length);
         const settleDuration = tip ? reelTipReturnDuration : 0;
@@ -337,12 +345,15 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
         land();
       } else {
         still();
+        const remainingHold = finalNameUntil.current - performance.now();
+        if (remainingHold > 0) endCardTimer = setTimeout(still, remainingHold + 16);
         if (host) stillTimer = setInterval(still, 200);
       }
     }
     return () => {
       cancelAnimationFrame(animation);
       clearInterval(stillTimer);
+      clearTimeout(endCardTimer);
     };
   }, [broadcast, competitionId, host]);
 

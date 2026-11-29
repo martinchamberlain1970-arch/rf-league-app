@@ -43,7 +43,7 @@ test("the reel brakes forward from its current speed and holds the same final fr
         }, { get: (object, key) => object[key] ?? (() => {}) });
         paintPracticeStage(canvas, previous, target, false);
         const finalRollingFrame = names.splice(0);
-        paintPracticeStage(canvas, [...previous, winner], target, false, previous);
+        paintPracticeStage(canvas, [...previous, winner], target, false, previous, practice.practicePlayers, undefined, true);
         assert.deepEqual(names, finalRollingFrame);
         assert.equal(names.find(({ y }) => y === reelCenter)?.name, winner);
       }
@@ -147,4 +147,17 @@ test("a first reveal takes precedence over a later-timestamped poll of the waiti
   assert.equal(practice.shouldAcceptDrawSnapshot(rolling, { ...waiting, serverNow: 14 }), false);
   assert.equal(practice.shouldAcceptDrawSnapshot(rolling, revealed), true);
   assert.equal(practice.shouldAcceptDrawSnapshot(revealed, { ...rolling, serverNow: 16 }), false);
+});
+
+test("the completed reel replaces the last entrant with the end card after the reveal hold", () => {
+  const labels = [];
+  const canvas = new Proxy({
+    createRadialGradient() { return { addColorStop() {} }; },
+    createLinearGradient() { return { addColorStop() {} }; },
+    fillText(label, x, y) { if (x === 480 && y === reelCenter) labels.push(label); },
+  }, { get: (object, key) => object[key] ?? (() => {}) });
+  const entrants = practice.largePracticePlayers;
+  paintPracticeStage(canvas, entrants, null, false, undefined, entrants, undefined, true);
+  paintPracticeStage(canvas, entrants, null, false, undefined, entrants);
+  assert.deepEqual(labels, [entrants.at(-1), "DRAW COMPLETE"]);
 });
