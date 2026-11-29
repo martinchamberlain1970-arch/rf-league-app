@@ -111,7 +111,7 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
       ball(719 + row * Math.sqrt(3) * ballRadius, 406 + (2 * red - row) * ballRadius, "#d9353c");
     }
   }
-  ball(832, 406, "#454850");
+  ball(846, 406, "#454850");
 }
 
 export function paintPracticeStage(
@@ -127,6 +127,7 @@ export function paintPracticeStage(
   const remaining = pool.filter((player) => !(settledFromPlayers ?? players).includes(player));
   const latest = players.at(-1);
   const ready = !rolling && players.length === 0;
+  const complete = !rolling && !ready && players.length === pool.length;
   const position = Math.min(players.length + (rolling || ready ? 1 : 0), pool.length);
   const background = context.createRadialGradient(480, 244, 32, 480, 244, 620);
   background.addColorStop(0, "#175245");
@@ -176,8 +177,13 @@ export function paintPracticeStage(
   }
   context.restore();
 
-  text(rolling ? "DRAWING PLAYER" : ready ? "WAITING FOR THE HOST" : players.length === pool.length ? "DRAW COMPLETE" : "PLAYER DRAWN",
-    480, 563, "700 21px", "#93ddbf");
+  if (complete) {
+    text("DRAW COMPLETE", 480, 541, "800 32px", "#fff0cb");
+    text(`${players.length} ENTRIES DRAWN`, 480, 582, "700 19px", "#93ddbf");
+  } else {
+    text(rolling ? "DRAWING PLAYER" : ready ? "WAITING FOR THE HOST" : "PLAYER DRAWN",
+      480, 563, "700 21px", "#93ddbf");
+  }
 
   const pairs = stagePairings(players, pool.length);
   const current = pairs.findIndex(({ index, otherIndex }) => index === position - 1 || otherIndex === position - 1);

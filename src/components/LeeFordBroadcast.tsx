@@ -62,7 +62,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
       });
       if (upload.error) throw new Error("The video upload failed. Try publishing the replay again.");
       onUpdate(await hostRequest(api, { id: broadcast.id, action: "publish", path }));
-      setMessage("Video replay is live on the audience link.");
+      setMessage("Draw complete. The video replay is ready on the audience link.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The replay could not be saved.");
     } finally {
@@ -157,7 +157,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
             <button type="button" onClick={() => setConfirmRestart(false)}>Cancel</button>
           </>
         ) : (
-          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => setConfirmRestart(true)}>Start a new rehearsal</button>
+          <button type="button" disabled={Boolean(busy)} onClick={() => setConfirmRestart(true)}>Start a new rehearsal</button>
         )}
         {official && complete && !broadcast.published ? (
           <button className={styles.primary} type="button" disabled={Boolean(busy) || settling} onClick={() => void run("finish")}>Publish official fixtures</button>
@@ -168,7 +168,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
       <p aria-live="polite">{message || (busy === "replay" ? "Uploading the live recording. Keep this tab open."
         : recordingActive ? "Recording live, including pauses. Keep this tab open and in front."
         : confirmRestart ? "A new rehearsal gets a new audience link."
-        : broadcast.videoUrl ? "Video replay is live on the audience link."
+        : broadcast.videoUrl ? "Draw complete. The video replay is ready on the audience link."
         : official && broadcast.published ? "The official fixtures have been published."
         : official && !broadcast.started ? "The audience link is ready to share. Start the draw here when you’re ready to go live."
         : started ? "The live recording must be made from the first reveal in this tab."
@@ -233,7 +233,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     let timer: ReturnType<typeof setTimeout>;
     let fetching = false;
     const controller = new AbortController();
-    const url = competitionId ? `${officialDrawApi}?competition=${encodeURIComponent(competitionId)}` : sessionId ? `${practiceDrawApi}?session=${encodeURIComponent(sessionId)}` : practiceDrawApi;
+    const officialUrl = competitionId ? `${officialDrawApi}?competition=${encodeURIComponent(competitionId)}` : null;
     let delay = 2_000;
     const pump = async () => {
       if (disposed || fetching) return;
@@ -241,11 +241,13 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       const generation = changedAt.current;
       try {
         if (document.visibilityState !== "hidden") {
+          const pinnedSession = sessionId ?? (!host ? accepted.current?.id : undefined);
+          const url = officialUrl ?? (pinnedSession ? `${practiceDrawApi}?session=${encodeURIComponent(pinnedSession)}` : practiceDrawApi);
           const response = await fetch(url, { signal: controller.signal });
           const value = await response.json();
           if (!response.ok) throw new Error(value.error ?? "Waiting to reconnect.");
           if (!disposed && changedAt.current === generation) accept(value);
-          delay = practicePollDelay(value, Boolean(sessionId || competitionId));
+          delay = practicePollDelay(value, Boolean(pinnedSession || competitionId));
         }
       } catch (error) {
         if (!disposed) setIssue(error instanceof Error ? error.message : "Waiting to reconnect.");
@@ -266,7 +268,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
     };
-  }, [accept, competitionId, sessionId]);
+  }, [accept, competitionId, host, sessionId]);
 
   useEffect(() => {
     const context = stage.current?.getContext("2d");
@@ -343,9 +345,9 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const heading = competitionId ? broadcast?.title ?? "Official competition draw" : "Lee Ford Singles";
   const current = players.at(-1);
   const position = Math.min(players.length + (awaitingReveal || !current ? 1 : 0), total);
-  const state = broadcast?.videoUrl ? "Replay available" : complete ? "Draw complete" : rolling || players.length || broadcast?.started ? (competitionId ? "Live draw" : "Live rehearsal") : "Waiting for the host";
+  const state = complete && !rolling ? "Draw complete" : rolling || players.length || broadcast?.started ? (competitionId ? "Live draw" : "Live rehearsal") : "Waiting for the host";
 
-  const activeView = view && view.id === broadcast?.id ? view.mode : broadcast?.videoUrl && !host ? "replay" : "stage";
+  const activeView = view && view.id === broadcast?.id ? view.mode : "stage";
   const showLadder = activeView === "ladder" && complete && !rolling;
   const showBracket = activeView === "bracket" && complete && !rolling;
   const showResults = showLadder || showBracket;
@@ -373,8 +375,8 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
             </>
           ) : null}
           {showResults || broadcast?.videoUrl ? (
-            <button type="button" onClick={() => selectView(showResults || showReplay ? (showResults && broadcast?.videoUrl && !host ? "replay" : "stage") : "replay")}>
-              {showResults ? broadcast?.videoUrl && !host ? "Back to replay" : "Back to draw" : showReplay ? "Show draw stage" : "Watch replay"}
+            <button type="button" onClick={() => selectView(showResults || showReplay ? "stage" : "replay")}>
+              {showResults ? "Back to draw" : showReplay ? "Show draw stage" : "Watch replay"}
             </button>
           ) : null}
           <button type="button" onClick={() => void togglePresentation()}>{presentation ? "Exit full screen" : "Full screen"}</button>
@@ -395,7 +397,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           <section hidden={showResults || showReplay} className={styles.stage} aria-label="Draw stage">
             <canvas ref={stage} width={stageWidth} height={stageHeight} aria-hidden="true" />
             <p className="sr-only" aria-live="polite" aria-atomic="true">
-              {total ? `Entry ${position} of ${total} · ` : ""}{rolling ? "Drawing player…" : current ?? "Ready for the draw"}
+              {total ? `Entry ${position} of ${total} · ` : ""}{rolling ? "Drawing player…" : complete ? `Draw complete · Last drawn ${current}` : current ?? "Ready for the draw"}
             </p>
           </section>
         </div>
