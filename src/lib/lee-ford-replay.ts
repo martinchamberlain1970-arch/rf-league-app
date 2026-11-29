@@ -6,10 +6,10 @@ export type PracticeVideo = { video: Blob; extension: "mp4" | "webm" };
 
 export function startPracticeRecording(canvas: HTMLCanvasElement) {
   if (typeof canvas.captureStream !== "function" || typeof MediaRecorder === "undefined") {
-    throw new Error("Open the host page in desktop Chrome to record this rehearsal.");
+    throw new Error("Open the host page in desktop Chrome to record the draw.");
   }
   const format = videoFormats.find((type) => MediaRecorder.isTypeSupported(type));
-  if (!format) throw new Error("Open the host page in desktop Chrome to record this rehearsal.");
+  if (!format) throw new Error("Open the host page in desktop Chrome to record the draw.");
   const extension = format.startsWith("video/mp4") ? "mp4" : "webm";
   const stream = canvas.captureStream(24);
   let recorder: MediaRecorder;

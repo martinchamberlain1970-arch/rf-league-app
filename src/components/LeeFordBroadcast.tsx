@@ -167,7 +167,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
         : recordingActive ? "Recording live, including pauses. Keep this tab open and in front."
         : confirmRestart ? "A new rehearsal gets a new audience link."
         : broadcast.videoUrl ? "Video replay is live on the audience link."
-         : official && broadcast.published ? "The official fixtures have been published."
+        : official && broadcast.published ? "The official fixtures have been published."
         : official && !broadcast.started ? "The audience link is ready to share. Start the draw here when you’re ready to go live."
         : started ? "The live recording must be made from the first reveal in this tab."
         : "Recording starts when you draw the first player.")}</p>
