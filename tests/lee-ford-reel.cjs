@@ -13,7 +13,7 @@ function load(path, dependencies = {}) {
 }
 
 const practice = load("src/lib/lee-ford-practice.ts");
-const { paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset } = load(
+const { paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelRockOffset } = load(
   "src/lib/lee-ford-stage.ts", { "./lee-ford-practice": practice },
 );
 
@@ -47,4 +47,14 @@ test("the reel brakes forward from its current speed and holds the same final fr
       }
     }
   }
+});
+
+test("the brief rocking motion settles on the same name without reaching a neighbouring name", () => {
+  const target = 35;
+  assert.equal(practiceReelRockOffset(target, 0), target);
+  assert.equal(practiceReelRockOffset(target, 1), target);
+  const samples = Array.from({ length: 99 }, (_, index) => practiceReelRockOffset(target, (index + 1) / 100));
+  assert.ok(Math.max(...samples) > target + 0.12);
+  assert.ok(Math.min(...samples) < target - 0.12);
+  assert.ok(samples.every((offset) => Math.abs(offset - target) < 0.5));
 });

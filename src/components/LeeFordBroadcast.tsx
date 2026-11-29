@@ -6,7 +6,7 @@ import useAdminStatus from "@/components/useAdminStatus";
 import { isSuperRole } from "@/lib/app-roles";
 import { practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelRockOffset, reelRockDuration, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
@@ -264,15 +264,18 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
       if (previous && previous.id === broadcast?.id && players.length === previous.players.length + 1 && winner && !reduced) {
         const { target, duration: brakingDuration } = practiceReelLanding(previous.players, previous.offset, winner);
         const land = () => {
-          const progress = brakingDuration ? (performance.now() - started) / brakingDuration : 1;
-          if (progress >= 1) {
+          const elapsed = performance.now() - started;
+          if (elapsed >= brakingDuration + reelRockDuration) {
             settledRoll.current = { id: previous.id, winner, players: previous.players, offset: target };
             still();
             setSettling(false);
             if (host) stillTimer = setInterval(still, 200);
             return;
           }
-          paintPracticeStage(context, previous.players, practiceReelBrakingOffset(previous.offset, target, progress), false);
+          const offset = elapsed < brakingDuration
+            ? practiceReelBrakingOffset(previous.offset, target, elapsed / brakingDuration)
+            : practiceReelRockOffset(target, (elapsed - brakingDuration) / reelRockDuration);
+          paintPracticeStage(context, previous.players, offset, false);
           animation = requestAnimationFrame(land);
         };
         land();

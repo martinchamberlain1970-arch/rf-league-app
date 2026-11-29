@@ -6,7 +6,8 @@ export const stageHeight = 760;
 const reelSpacing = 70;
 const reelCenter = 294;
 
-const reelSpeed = 0.009;
+const reelSpeed = 0.0055;
+export const reelRockDuration = 680;
 
 export function practiceReelOffset(elapsed: number) {
   return Math.max(0, elapsed) * reelSpeed;
@@ -16,7 +17,7 @@ export function practiceReelLanding(players: readonly string[], from: number, wi
   const remaining = practicePlayers.filter((player) => !players.includes(player));
   const index = remaining.findIndex((player) => player === winner);
   if (index < 0) return { target: from, duration: 0 };
-  const target = index + Math.ceil((from + 1 - index) / remaining.length) * remaining.length;
+  const target = index + Math.ceil((from + 0.7 - index) / remaining.length) * remaining.length;
   // Begin braking at the same speed as the moving reel and finish at rest.
   const duration = 2 * (target - from) / reelSpeed;
   return { target, duration };
@@ -25,6 +26,13 @@ export function practiceReelLanding(players: readonly string[], from: number, wi
 export function practiceReelBrakingOffset(from: number, target: number, progress: number) {
   const elapsed = Math.min(1, Math.max(0, progress));
   return from + (target - from) * (1 - (1 - elapsed) ** 2);
+}
+
+export function practiceReelRockOffset(target: number, progress: number) {
+  const elapsed = Math.min(1, Math.max(0, progress));
+  if (elapsed === 0 || elapsed === 1) return target;
+  const swing = Math.sin(Math.PI * 2 * elapsed) * Math.sin(Math.PI * elapsed) ** 2;
+  return target + 0.62 * swing * (1 - 0.55 * elapsed);
 }
 
 export function paintPracticeStage(
