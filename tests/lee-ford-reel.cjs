@@ -14,7 +14,7 @@ function load(path, dependencies = {}) {
 
 const knockout = load("src/lib/knockout-draw.ts");
 const practice = load("src/lib/lee-ford-practice.ts");
-const { reelCenter, paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelTipReturn, reelTipsForward, stagePairings, practiceRevealCaption } = load(
+const { reelCenter, paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelTipReturn, reelTipsForward, stagePairings, drawRevealCaption } = load(
   "src/lib/lee-ford-stage.ts", { "./lee-ford-practice": practice, "./knockout-draw": knockout },
 );
 
@@ -119,10 +119,10 @@ test("large and archived practice draws keep separate entrant pools and byes", (
   assert.equal(knockout.knockoutOpeningRound(large.players).length, 16);
 });
 
-test("practice calls out all byes, then the true bracket match number and side of each reveal", () => {
+test("the draw calls out all byes, then the true bracket match number and side of each reveal", () => {
   const players = practice.largePracticePlayers;
   const pairs = stagePairings(players, players.length);
-  const labels = players.map((_, index) => practiceRevealCaption(pairs, index + 1));
+  const labels = players.map((_, index) => drawRevealCaption(pairs, index + 1));
   assert.equal(labels[0].phase, "Bye 1 of 9");
   assert.equal(labels[8].phase, "Bye 9 of 9");
   assert.equal(labels[8].slot, null);
@@ -136,7 +136,7 @@ test("practice calls out all byes, then the true bracket match number and side o
     assert.equal(away.slot, `Match ${number} · Away`);
   });
   const noByes = stagePairings(practice.practicePlayers, 8);
-  assert.equal(practiceRevealCaption(noByes, 1).slot, "Match 1 · Home");
+  assert.equal(drawRevealCaption(noByes, 1).slot, "Match 1 · Home");
 });
 
 test("a first reveal takes precedence over a later-timestamped poll of the waiting draw", () => {
@@ -160,4 +160,24 @@ test("the completed reel replaces the last entrant with the end card after the r
   paintPracticeStage(canvas, entrants, null, false, undefined, entrants, undefined, true);
   paintPracticeStage(canvas, entrants, null, false, undefined, entrants);
   assert.deepEqual(labels, [entrants.at(-1), "DRAW COMPLETE"]);
+});
+
+test("official and rehearsal stages paint the same reveal labels", () => {
+  for (const [count, expected] of [
+    [8, ["BYE 8 OF 9", "THROUGH TO THE NEXT ROUND"]],
+    [10, ["OPENING MATCHES · 1 OF 7", "MATCH 3 · HOME"]],
+    [11, ["OPENING MATCHES · 1 OF 7", "MATCH 3 · AWAY"]],
+  ]) {
+    for (const title of [undefined, "Fictional official cup"]) {
+      const labels = [];
+      const canvas = new Proxy({
+        createRadialGradient() { return { addColorStop() {} }; },
+        createLinearGradient() { return { addColorStop() {} }; },
+        fillText(label) { labels.push(label); },
+      }, { get: (object, key) => object[key] ?? (() => {}) });
+      const pool = practice.largePracticePlayers;
+      paintPracticeStage(canvas, pool.slice(0, count), null, false, undefined, pool, title);
+      assert.ok(expected.every(label => labels.includes(label)));
+    }
+  }
 });

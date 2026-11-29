@@ -1,4 +1,4 @@
-import { knockoutOpeningRound, knockoutSize } from "./knockout-draw";
+import { knockoutOpeningRound } from "./knockout-draw";
 import { practicePlayers } from "./lee-ford-practice";
 
 export const stageWidth = 960;
@@ -115,7 +115,7 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
   ball(846, 406, "#454850");
 }
 
-export function practiceRevealCaption(pairs: ReturnType<typeof stagePairings>, position: number) {
+export function drawRevealCaption(pairs: ReturnType<typeof stagePairings>, position: number) {
   const byes = pairs.filter(({ otherIndex }) => otherIndex === null).length;
   if (position <= byes) {
     return { phase: `Bye ${position} of ${byes}`, slot: null };
@@ -145,7 +145,7 @@ export function paintPracticeStage(
   const endCard = complete && !holdFinalName;
   const position = Math.min(players.length + (rolling || ready ? 1 : 0), pool.length);
   const pairs = stagePairings(players, pool.length);
-  const caption = !title && pairs.length ? practiceRevealCaption(pairs, position) : null;
+  const caption = pairs.length ? drawRevealCaption(pairs, position) : null;
   const background = context.createRadialGradient(480, 244, 32, 480, 244, 620);
   background.addColorStop(0, "#175245");
   background.addColorStop(1, "#0c1721");
@@ -163,11 +163,8 @@ export function paintPracticeStage(
 
   text(title ? "RACK & FRAME  /  OFFICIAL DRAW" : "RACK & FRAME  /  PRACTICE DRAW", 480, 46, "700 22px", "#93ddbf");
   text(title ?? "Lee Ford Singles", 480, 98, "800 56px", "#faf5e8");
-  const { byes } = knockoutSize(pool.length);
   if (caption && !endCard) {
     text(caption.phase.toUpperCase(), 480, 151, "750 26px", "#93ddbf");
-  } else if (pool.length && !endCard) {
-    text(`${position <= byes ? "BYE SLOT  /  " : ""}ENTRY ${position} OF ${pool.length}`, 480, 151, "700 22px", "#93ddbf");
   }
 
   context.save();

@@ -8,7 +8,7 @@ import useAdminStatus from "@/components/useAdminStatus";
 import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
 import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, shouldAcceptDrawSnapshot, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { finalNameHoldMs, paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, practiceRevealCaption, stagePairings, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { finalNameHoldMs, paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, drawRevealCaption, stagePairings, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
@@ -365,7 +365,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const heading = competitionId ? broadcast?.title ?? "Official competition draw" : "Lee Ford Singles";
   const current = players.at(-1);
   const position = Math.min(players.length + (awaitingReveal || !current ? 1 : 0), total);
-  const caption = !competitionId && total > 1 ? practiceRevealCaption(stagePairings(players, total), position) : null;
+  const caption = total > 1 ? drawRevealCaption(stagePairings(players, total), position) : null;
   const revealLabel = caption ? [caption.phase, caption.slot].filter(Boolean).join(" · ") : total ? `Entry ${position} of ${total}` : null;
   const state = complete && !rolling ? "Draw complete" : rolling || players.length || broadcast?.started ? (competitionId ? "Live draw" : "Live rehearsal") : "Waiting for the host";
 
