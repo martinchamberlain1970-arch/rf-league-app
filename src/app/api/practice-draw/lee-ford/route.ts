@@ -62,10 +62,8 @@ export async function POST(request: NextRequest) {
 
   const { data, error } = await client.from("lee_ford_practice_draws").select(selection).eq("id", id).maybeSingle();
   if (error || !data) return failure("This practice broadcast could not be found.", 404);
-  if (snapshot(client, data).players.length !== practicePlayers.length) return failure("Finish the draw before saving the replay.", 409);
-
   if (body.action === "new") {
-    if (!data.replay_path) return failure("Save the video replay before starting a new rehearsal.", 409);
+    if (!data.reveals.length) return reply(snapshot(client, data));
     const next = await client.from("lee_ford_practice_draws")
       .upsert({ previous_id: id }, { onConflict: "previous_id", ignoreDuplicates: true }).select(selection).maybeSingle();
     if (!next.error && !next.data) {
@@ -75,6 +73,8 @@ export async function POST(request: NextRequest) {
     if (next.error || !next.data) return failure("The new rehearsal could not be opened.", 503);
     return reply(snapshot(client, next.data));
   }
+
+  if (snapshot(client, data).players.length !== practicePlayers.length) return failure("Finish the draw before saving the replay.", 409);
 
   if (data.replay_path) return failure("This replay has already been published.", 409);
   const storage = client.storage.from(practiceReplayBucket);

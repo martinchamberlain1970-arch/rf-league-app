@@ -3,30 +3,16 @@
 .heading { display:flex; flex-wrap:wrap; gap:12px; justify-content:space-between; align-items:flex-end; padding:0 3px 20px; }
 .heading h1 { margin:4px 0; font-size:clamp(32px,7vw,65px); font-weight:790; line-height:1; letter-spacing:-.065em; }
 .heading p { margin:0; }
-.brand, .reveal p, .pairings li > p { color:#86ddbb; text-transform:uppercase; font-size:.71rem; font-weight:760; letter-spacing:.2em; }
+.brand, .pairings li > p { color:#86ddbb; text-transform:uppercase; font-size:.71rem; font-weight:760; letter-spacing:.2em; }
 .sub { color:#bfd4d0; font-size:.93rem; padding-top:3px; }
 .status { display:inline-flex; gap:8px; align-items:center; border:1px solid #30434a; border-radius:999px; font-size:.8rem; font-weight:700; padding:7px 12px; }
 .status i { width:7px; height:7px; border-radius:50%; background:#e3ba6f; }
 .status i[data-live="true"] { background:#75e6a9; box-shadow:0 0 12px #75e6a9; }
 .stage, .video { overflow:hidden; position:relative; isolation:isolate; border:1px solid #386a60; border-radius:23px; background:radial-gradient(ellipse at 50% 32%, #195345, #102b2e 60%, #11202b 100%); }
-.stage { min-height:clamp(290px,43vw,390px); display:grid; grid-template-rows:1fr auto; justify-items:center; align-items:center; padding:28px 12px; text-align:center; }
-.stage::before { position:absolute; inset:0; z-index:-2; content:""; opacity:.32; background:repeating-linear-gradient(30deg,transparent 0 9px,#7ce7bd16 9px 10px); mask-image:radial-gradient(ellipse at center,#000,transparent 73%); }
-.orbit { position:absolute; top:41%; left:50%; width:74%; height:47%; border:1px solid #79dbb77a; border-radius:50%; transform:translate(-50%,-50%) rotate(-9deg); z-index:-1; box-shadow:0 0 54px #5cffbf16,inset 0 0 48px #5cffbf12; }
-.orbit::after { position:absolute; inset:10px 18px; content:""; border:1px solid #5dbda74a; border-radius:50%; }
-.orbit i { position:absolute; width:13px; aspect-ratio:1; border-radius:50%; background:#8be1c5; box-shadow:0 0 18px #70ffc9; left:14%; top:13%; }
-.orbit i:nth-child(2) { left:83%; top:82%; width:8px; background:#efd393; box-shadow:0 0 20px #efd393; }
-.orbit i:nth-child(3) { left:8%; top:72%; width:5px; }
-.ball { width:clamp(88px,16vw,132px); aspect-ratio:1; display:grid; place-items:center; border-radius:50%; color:#162329; background:radial-gradient(circle at 32% 24%, #fff5d1, #efc066 49%, #9d5932 95%); box-shadow:0 20px 42px #050c10a0, 0 0 50px #eac17348; font-size:clamp(27px,5vw,44px); font-weight:820; letter-spacing:-.075em; }
-.ball span { display:grid; place-items:center; width:57%; aspect-ratio:1; border-radius:50%; background:#fff0c6; }
-.rolling .ball { animation:ball-draw .7s ease-in-out infinite alternate; }
-.rolling .orbit { animation:orbit-draw 1.2s ease-in-out infinite alternate; }
-.reveal { max-width:100%; }
-.reveal p { margin:0; letter-spacing:.14em; }
-.reveal p span { margin:0 .35rem; }
-.reveal strong { display:block; margin-top:5px; font-size:clamp(30px,7vw,62px); font-weight:800; line-height:1.05; letter-spacing:-.055em; overflow-wrap:anywhere; animation:name-reveal .48s ease-out both; }
-.video video, .preview { display:block; width:100%; aspect-ratio:16/9; background:#080e15; }
+.stage canvas { display:block; width:100%; height:auto; }
+.video video, .preview { display:block; width:100%; height:auto; background:#080e15; }
 .preview { margin-top:12px; border-radius:14px; }
-.host { margin-top:13px; padding:14px; background:#16232f; border-radius:14px; }
+.host { margin:0 0 13px; padding:14px; background:#16232f; border-radius:14px; }
 .host p, .notice { margin:7px 0 0; color:#cfdfda; font-size:.84rem; }
 .host a { color:#a7ebcc; text-decoration:underline; text-underline-offset:3px; }
 .actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px 13px; }
@@ -40,8 +26,4 @@
 .pairings li strong { font-size:.92rem; overflow-wrap:anywhere; }
 .pairings li strong:last-child { text-align:right; }
 .pairings li span { color:#a8bfbc; font-size:.77rem; }
-@keyframes ball-draw { 0% { transform:translateX(-65%) rotate(-45deg) scale(.8); } 100% { transform:translateX(65%) rotate(45deg) scale(1.08); } }
-@keyframes orbit-draw { to { transform:translate(-50%,-50%) rotate(10deg) scale(1.05); } }
-@keyframes name-reveal { from { opacity:0; transform:translateY(10px) scale(.96); } to { opacity:1; transform:none; } }
 @media(max-width:570px) { .pairings { grid-template-columns:1fr; } .heading { align-items:flex-start; } }
-@media(prefers-reduced-motion:reduce) { .rolling .ball,.rolling .orbit,.reveal strong { animation:none; } }

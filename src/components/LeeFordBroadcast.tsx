@@ -1,15 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import useAdminStatus from "@/components/useAdminStatus";
 import { isSuperRole } from "@/lib/app-roles";
 import { practiceDrawApi, practiceDrawPath, practicePlayers, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
-import { recordPracticeReplay } from "@/lib/lee-ford-replay";
+import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
+import { paintPracticeStage, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
-type Replay = Awaited<ReturnType<typeof recordPracticeReplay>>;
+type StageRef = RefObject<HTMLCanvasElement | null>;
 
 async function hostRequest(action: Record<string, unknown>) {
   const { data } = await supabase?.auth.getSession() ?? { data: null };
@@ -24,28 +25,34 @@ async function hostRequest(action: Record<string, unknown>) {
   return result;
 }
 
-function HostControls({ broadcast, onUpdate }: { broadcast: PracticeBroadcast; onUpdate: (value: PracticeBroadcast) => void }) {
+function HostControls({ broadcast, onUpdate, stage }: {
+  broadcast: PracticeBroadcast; onUpdate: (value: PracticeBroadcast) => void; stage: StageRef;
+}) {
   const admin = useAdminStatus();
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
-  const [progress, setProgress] = useState(0);
-  const attempted = useRef("");
-  const rendered = useRef<{ id: string; replay: Replay } | null>(null);
+  const [recordingActive, setRecordingActive] = useState(false);
+  const [hasVideo, setHasVideo] = useState(false);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const capture = useRef<ReturnType<typeof startPracticeRecording> | null>(null);
+  const video = useRef<PracticeVideo | null>(null);
   const complete = broadcast.players.length === practicePlayers.length;
   const allowed = isSuperRole(admin.role);
+  const started = Boolean(broadcast.players.length || broadcast.revealAt !== null);
 
-  const saveReplay = useCallback(async () => {
-    if (busy || !supabase || !complete || broadcast.videoUrl) return;
+  const saveReplay = useCallback(async (recording: PracticeVideo) => {
+    if (!supabase) return;
     setMessage("");
     setBusy("replay");
     try {
-      const replay = rendered.current?.id === broadcast.id ? rendered.current.replay : await recordPracticeReplay(broadcast.players, setProgress);
-      rendered.current = { id: broadcast.id, replay };
-      const { path, token } = await hostRequest({ id: broadcast.id, action: "upload", extension: replay.extension });
-      const upload = await supabase.storage.from(practiceReplayBucket).uploadToSignedUrl(path, token, replay.video, {
-        contentType: replay.video.type, cacheControl: "31536000",
+      if (recording.video.size > 5 * 1024 * 1024) {
+        throw new Error("This recording exceeds the 5 MB replay limit.");
+      }
+      const { path, token } = await hostRequest({ id: broadcast.id, action: "upload", extension: recording.extension });
+      const upload = await supabase.storage.from(practiceReplayBucket).uploadToSignedUrl(path, token, recording.video, {
+        contentType: recording.video.type, cacheControl: "31536000",
       });
-      if (upload.error) throw new Error("The video upload failed. Try saving the replay again.");
+      if (upload.error) throw new Error("The video upload failed. Try publishing the replay again.");
       onUpdate(await hostRequest({ id: broadcast.id, action: "publish", path }));
       setMessage("Video replay is live on the audience link.");
     } catch (error) {
@@ -53,24 +60,55 @@ function HostControls({ broadcast, onUpdate }: { broadcast: PracticeBroadcast; o
     } finally {
       setBusy("");
     }
-  }, [broadcast.id, broadcast.players, broadcast.videoUrl, busy, complete, onUpdate]);
+  }, [broadcast.id, onUpdate]);
 
   useEffect(() => {
-    if (!allowed || !complete || broadcast.videoUrl || attempted.current === broadcast.id) return;
+    if (!allowed || !complete || !recordingActive || broadcast.videoUrl) return;
     const timer = setTimeout(() => {
-      attempted.current = broadcast.id;
-      void saveReplay();
-    }, 100);
+      const recording = capture.current;
+      capture.current = null;
+      if (!recording) return;
+      void recording.finish().then((result) => {
+        setRecordingActive(false);
+        if (!result) {
+          setMessage("The live recording could not be saved. Start a new rehearsal in desktop Chrome.");
+          return;
+        }
+        video.current = result;
+        setHasVideo(true);
+        void saveReplay(result);
+      }).catch(() => {
+        setRecordingActive(false);
+        setMessage("The live recording could not be saved. Start a new rehearsal in desktop Chrome.");
+      });
+    }, 1_500);
     return () => clearTimeout(timer);
-  }, [allowed, broadcast.id, broadcast.videoUrl, complete, saveReplay]);
+  }, [allowed, complete, recordingActive, broadcast.videoUrl, saveReplay]);
+
+  useEffect(() => {
+    if (!recordingActive && busy !== "replay" && !(hasVideo && !broadcast.videoUrl)) return;
+    const protect = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", protect);
+    return () => window.removeEventListener("beforeunload", protect);
+  }, [recordingActive, busy, hasVideo, broadcast.videoUrl]);
+
+  useEffect(() => () => {
+    if (capture.current) void capture.current.finish();
+    capture.current = null;
+  }, []);
 
   async function run(action: "draw" | "new") {
     if (busy) return;
     setBusy(action);
     setMessage("");
     try {
+      if (action === "draw" && !capture.current) {
+        if (started) throw new Error("Start a new rehearsal to record the whole draw.");
+        if (!stage.current) throw new Error("Wait for the draw stage to load.");
+        capture.current = startPracticeRecording(stage.current);
+        setRecordingActive(true);
+      }
       onUpdate(await hostRequest({ id: broadcast.id, action, expectedCount: broadcast.players.length }));
-      if (action === "new") setProgress(0);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The broadcast could not be updated.");
     } finally {
@@ -95,19 +133,29 @@ function HostControls({ broadcast, onUpdate }: { broadcast: PracticeBroadcast; o
   return (
     <aside className={styles.host} aria-label="Host controls">
       <div className={styles.actions}>
-        {!complete ? (
+        {(!complete && (!started || recordingActive)) ? (
           <button className={styles.primary} type="button" disabled={Boolean(busy) || broadcast.revealAt !== null} onClick={() => void run("draw")}>Draw player</button>
-        ) : broadcast.videoUrl ? (
-          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void run("new")}>Start a new rehearsal</button>
+        ) : complete && (recordingActive || busy === "replay") ? (
+          <button className={styles.primary} type="button" disabled>Publishing replay…</button>
+        ) : hasVideo && !broadcast.videoUrl ? (
+          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => { if (video.current) void saveReplay(video.current); }}>Publish recording</button>
+        ) : confirmRestart ? (
+          <>
+            <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void run("new")}>Confirm new rehearsal</button>
+            <button type="button" onClick={() => setConfirmRestart(false)}>Cancel</button>
+          </>
         ) : (
-          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void saveReplay()}>
-            {busy === "replay" ? `Saving replay · ${progress}%` : "Save video replay"}
-          </button>
+          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => setConfirmRestart(true)}>Start a new rehearsal</button>
         )}
         <button type="button" onClick={() => void copyLink()}>Copy audience link</button>
         <Link href={`${practiceDrawPath}/${broadcast.id}`} target="_blank" rel="noreferrer">Open audience view ↗</Link>
       </div>
-      <p aria-live="polite">{busy === "replay" ? "Keep this tab in front while the video is prepared." : message || "The replay is saved after the final player is drawn."}</p>
+      <p aria-live="polite">{message || (busy === "replay" ? "Uploading the live recording. Keep this tab open."
+        : recordingActive ? "Recording live, including pauses. Keep this tab open and in front."
+        : confirmRestart ? "A new rehearsal gets a new audience link."
+        : broadcast.videoUrl ? "Video replay is live on the audience link."
+        : started ? "The live recording must be made from the first reveal in this tab."
+        : "Recording starts when you draw the first player.")}</p>
     </aside>
   );
 }
@@ -116,6 +164,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
   const [broadcast, setBroadcast] = useState<PracticeBroadcast | null>(null);
   const [issue, setIssue] = useState("");
   const changedAt = useRef(0);
+  const stage = useRef<HTMLCanvasElement>(null);
 
   const accept = useCallback((value: PracticeBroadcast) => {
     setBroadcast((current) => {
@@ -149,7 +198,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
           if (!disposed && changedAt.current === generation) accept(value);
           const beforeReveal = value.revealAt === null ? null : value.revealAt - value.serverNow;
           delay = beforeReveal !== null ? Math.max(250, Math.min(1_100, beforeReveal + 80))
-            : value.videoUrl ? (sessionId ? 0 : 15_000) : value.players.length === 0 ? 4_000 : 2_000;
+            : value.videoUrl ? (sessionId ? 0 : 15_000) : value.players.length === 0 ? 1_800 : 2_000;
         }
       } catch (error) {
         if (!disposed) setIssue(error instanceof Error ? error.message : "Waiting to reconnect.");
@@ -172,6 +221,21 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
     };
   }, [accept, sessionId]);
 
+  useEffect(() => {
+    const context = stage.current?.getContext("2d");
+    if (!context) return;
+    const players = broadcast?.players ?? [];
+    const revealAt = broadcast?.revealAt ?? null;
+    const snapshotAt = performance.now();
+    const serverNow = broadcast?.serverNow ?? 0;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const render = () => paintPracticeStage(context, players, revealAt === null ? null : revealAt - serverNow - (performance.now() - snapshotAt), motion.matches);
+    render();
+    if (!host && (revealAt === null || motion.matches)) return;
+    const timer = setInterval(render, revealAt !== null && !motion.matches ? 34 : 200);
+    return () => clearInterval(timer);
+  }, [broadcast, host]);
+
   const players = broadcast?.players ?? [];
   const rolling = broadcast?.revealAt != null;
   const complete = players.length === practicePlayers.length;
@@ -190,25 +254,23 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
           </div>
           <span className={styles.status}><i data-live={rolling || (players.length > 0 && !complete)} aria-hidden="true" />{state}</span>
         </header>
+        {host && broadcast ? <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} stage={stage} /> : null}
         {broadcast?.videoUrl && !host ? (
           <section className={styles.video} aria-label="Video replay">
             <video controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label="Lee Ford Singles practice draw video replay" />
           </section>
         ) : (
-          <section className={`${styles.stage} ${rolling ? styles.rolling : ""}`} aria-label="Draw stage">
-            <div className={styles.orbit} aria-hidden="true"><i /><i /><i /></div>
-            <div className={styles.ball} aria-hidden="true"><span>{String(position).padStart(2, "0")}</span></div>
-            <div className={styles.reveal} aria-live="polite" aria-atomic="true">
-              <p>Match {Math.ceil(position / 2)} <span aria-hidden="true">/</span> Player {position} of {practicePlayers.length}</p>
-              <strong key={rolling ? "rolling" : current ?? "waiting"}>{rolling ? "Drawing player…" : current ?? "The table is set"}</strong>
-            </div>
+          <section className={styles.stage} aria-label="Draw stage">
+            <canvas ref={stage} width={stageWidth} height={stageHeight} aria-hidden="true" />
+            <p className="sr-only" aria-live="polite" aria-atomic="true">
+              Match {Math.ceil(position / 2)} · Player {position} of {practicePlayers.length} · {rolling ? "Drawing player…" : current ?? "Ready for the draw"}
+            </p>
           </section>
         )}
-        {host && broadcast ? <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} /> : null}
         {host && broadcast?.videoUrl ? <video className={styles.preview} controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label="Published video replay" /> : null}
         {!host && complete && !broadcast?.videoUrl ? <p className={styles.notice} role="status">The video replay is being prepared. It will appear here when ready.</p> : null}
         {issue ? <p className={styles.notice} role="status">{issue}</p> : null}
-        <ol className={styles.pairings} aria-label="Practice draw pairings">
+        <ol className={broadcast?.videoUrl ? styles.pairings : "sr-only"} aria-label="Practice draw pairings">
           {Array.from({ length: 4 }, (_, match) => (
             <li key={match}>
               <p>Match {match + 1}</p>
