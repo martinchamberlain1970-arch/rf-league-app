@@ -46,7 +46,7 @@ export function stagePairings(players: readonly string[], total: number) {
   }));
 }
 
-function paintSnookerTable(context: CanvasRenderingContext2D) {
+function paintSnookerTable(context: CanvasRenderingContext2D, matchNight: boolean) {
   const rounded = (x: number, y: number, width: number, height: number, radius: number, colour: string | CanvasGradient) => {
     context.beginPath();
     context.roundRect(x, y, width, height, radius);
@@ -54,13 +54,13 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
     context.fill();
   };
   const wood = context.createLinearGradient(0, 168, 0, 643);
-  wood.addColorStop(0, "#8a5335");
-  wood.addColorStop(0.18, "#4d281e");
-  wood.addColorStop(0.82, "#351c17");
-  wood.addColorStop(1, "#6d3d28");
+  wood.addColorStop(0, matchNight ? "#75462d" : "#8a5335");
+  wood.addColorStop(0.18, matchNight ? "#361f19" : "#4d281e");
+  wood.addColorStop(0.82, matchNight ? "#291713" : "#351c17");
+  wood.addColorStop(1, matchNight ? "#45271e" : "#6d3d28");
   rounded(18, 177, 924, 476, 31, "#081315");
   rounded(18, 168, 924, 476, 31, wood);
-  rounded(32, 181, 896, 450, 26, "#b08b56");
+  rounded(32, 181, 896, 450, 26, matchNight ? "#806040" : "#b08b56");
   rounded(37, 186, 886, 440, 22, "#254438");
 
   const baize = context.createLinearGradient(0, 198, 0, 613);
@@ -68,6 +68,24 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
   baize.addColorStop(0.47, "#1d6541");
   baize.addColorStop(1, "#124b31");
   rounded(50, 198, 860, 416, 16, baize);
+
+  if (matchNight) {
+    // Stretch the overhead light along the table, with shade towards the cushions.
+    context.save();
+    context.beginPath();
+    context.roundRect(50, 198, 860, 416, 16);
+    context.clip();
+    context.translate(480, 384);
+    context.scale(1, 0.56);
+    const light = context.createRadialGradient(0, 0, 45, 0, 0, 465);
+    light.addColorStop(0, "#a6d56b55");
+    light.addColorStop(0.49, "#8ecd6d27");
+    light.addColorStop(0.77, "#062e2726");
+    light.addColorStop(1, "#041b18b8");
+    context.fillStyle = light;
+    context.fillRect(-430, -400, 860, 820);
+    context.restore();
+  }
 
   context.strokeStyle = "#d0e5bd80";
   context.lineWidth = 1.5;
@@ -82,7 +100,7 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
   for (const [x, y] of [[50,198], [480,192], [910,198], [50,614], [480,620], [910,614]]) {
     context.beginPath();
     context.arc(x, y, 17, 0, Math.PI * 2);
-    context.fillStyle = "#b08b56";
+    context.fillStyle = matchNight ? "#b99865" : "#b08b56";
     context.fill();
     context.beginPath();
     context.arc(x, y, 13, 0, Math.PI * 2);
@@ -146,12 +164,14 @@ export function paintPracticeStage(
   const position = Math.min(players.length + (rolling || ready ? 1 : 0), pool.length);
   const pairs = stagePairings(players, pool.length);
   const caption = pairs.length ? drawRevealCaption(pairs, position) : null;
+  const matchNight = !title;
+  const highlightName = matchNight && Boolean(latest) && !rolling && !endCard;
   const background = context.createRadialGradient(480, 244, 32, 480, 244, 620);
-  background.addColorStop(0, "#175245");
-  background.addColorStop(1, "#0c1721");
+  background.addColorStop(0, matchNight ? "#254638" : "#175245");
+  background.addColorStop(1, matchNight ? "#070b12" : "#0c1721");
   context.fillStyle = background;
   context.fillRect(0, 0, stageWidth, stageHeight);
-  paintSnookerTable(context);
+  paintSnookerTable(context, matchNight);
   context.textAlign = "center";
   context.textBaseline = "middle";
 
@@ -175,9 +195,24 @@ export function paintPracticeStage(
   context.fillRect(105, 202, 750, 122);
   context.fillStyle = "#1e483e";
   context.fillRect(105, reelCenter - 28, 750, 56);
-  context.strokeStyle = "#b79556";
-  context.lineWidth = 2;
+  if (highlightName) {
+    context.save();
+    context.translate(480, reelCenter);
+    context.scale(1, 0.13);
+    const nameLight = context.createRadialGradient(0, 0, 35, 0, 0, 372);
+    nameLight.addColorStop(0, "#e6a44377");
+    nameLight.addColorStop(0.55, "#d595452d");
+    nameLight.addColorStop(1, "#d5954500");
+    context.fillStyle = nameLight;
+    context.fillRect(-375, -500, 750, 1000);
+    context.restore();
+    context.shadowColor = "#ffca6d";
+    context.shadowBlur = 14;
+  }
+  context.strokeStyle = highlightName ? "#ffd387" : "#b79556";
+  context.lineWidth = highlightName ? 3 : 2;
   context.strokeRect(107, reelCenter - 28, 746, 56);
+  if (highlightName) context.shadowBlur = 9;
 
   if (endCard) {
     text("DRAW COMPLETE", 480, reelCenter, "800 52px", "#fff0cb", 716);
