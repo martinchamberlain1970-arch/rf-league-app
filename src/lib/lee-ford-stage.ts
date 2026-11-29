@@ -6,14 +6,29 @@ export const stageHeight = 760;
 const reelSpacing = 70;
 const reelCenter = 294;
 
+export const reelLandingDuration = 480;
+
+export function practiceReelOffset(elapsed: number, duration: number) {
+  const time = Math.max(0, elapsed / duration);
+  const scheduled = Math.min(1, time);
+  const movement = 0.22 * time + 0.78 * (1 - (1 - scheduled) ** 2);
+  return movement * Math.round(duration / 215);
+}
+
+export function practiceReelLanding(players: readonly string[], offset: number, winner: string) {
+  const remaining = practicePlayers.filter((player) => !players.includes(player));
+  const index = remaining.findIndex((player) => player === winner);
+  if (index < 0) return offset;
+  return index + Math.ceil((offset - index) / remaining.length) * remaining.length;
+}
+
 export function paintPracticeStage(
   context: CanvasRenderingContext2D,
   players: readonly string[],
-  untilReveal: number | null,
-  reducedMotion: boolean,
-  animationDuration = 8_000
+  offset: number | null,
+  reducedMotion: boolean
 ) {
-  const rolling = untilReveal !== null;
+  const rolling = offset !== null;
   const remaining = practicePlayers.filter((player) => !players.includes(player));
   const latest = players.at(-1);
   const ready = !rolling && players.length === 0;
@@ -48,14 +63,12 @@ export function paintPracticeStage(
   context.lineWidth = 2;
   context.strokeRect(107, reelCenter - 36, 746, 72);
 
-  if (rolling && remaining.length && !reducedMotion) {
-    const time = Math.min(1, Math.max(0, (animationDuration - untilReveal) / animationDuration));
-    const offset = (1 - (1 - time) ** 2) * Math.round(animationDuration / 215);
+  if (offset !== null && remaining.length && !reducedMotion) {
     const base = Math.floor(offset);
     for (let delta = -2; delta <= 2; delta++) {
       const item = (base + delta + remaining.length * 2) % remaining.length;
       const shift = delta - (offset - base);
-      text(remaining[item], 480, reelCenter + shift * reelSpacing, "720 45px", Math.abs(shift) < 0.52 ? "#fff0cb" : "#96b1aa");
+      text(remaining[item], 480, reelCenter + shift * reelSpacing, Math.abs(shift) < 0.22 ? "780 52px" : "720 45px", Math.abs(shift) < 0.52 ? "#fff0cb" : "#96b1aa");
     }
   } else {
     text(rolling ? "Drawing player…" : latest ?? "Ready for the draw", 480, reelCenter, "780 52px", "#fff0cb");

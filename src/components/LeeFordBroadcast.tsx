@@ -6,7 +6,7 @@ import useAdminStatus from "@/components/useAdminStatus";
 import { isSuperRole } from "@/lib/app-roles";
 import { practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { paintPracticeStage, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { paintPracticeStage, practiceReelLanding, practiceReelOffset, reelLandingDuration, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
@@ -25,8 +25,8 @@ async function hostRequest(action: Record<string, unknown>) {
   return result;
 }
 
-function HostControls({ broadcast, onUpdate, stage }: {
-  broadcast: PracticeBroadcast; onUpdate: (value: PracticeBroadcast) => void; stage: StageRef;
+function HostControls({ broadcast, onUpdate, stage, settling }: {
+  broadcast: PracticeBroadcast; onUpdate: (value: PracticeBroadcast) => void; stage: StageRef; settling: boolean;
 }) {
   const admin = useAdminStatus();
   const [busy, setBusy] = useState("");
@@ -134,7 +134,7 @@ function HostControls({ broadcast, onUpdate, stage }: {
     <aside className={styles.host} aria-label="Host controls">
       <div className={styles.actions}>
         {(!complete && (!started || recordingActive)) ? (
-          <button className={styles.primary} type="button" disabled={Boolean(busy) || broadcast.revealAt !== null} onClick={() => void run("draw")}>Draw player</button>
+          <button className={styles.primary} type="button" disabled={Boolean(busy) || broadcast.revealAt !== null || settling} onClick={() => void run("draw")}>Draw player</button>
         ) : complete && (recordingActive || busy === "replay") ? (
           <button className={styles.primary} type="button" disabled>Publishing replay…</button>
         ) : hasVideo && !broadcast.videoUrl ? (
@@ -164,14 +164,21 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
   const [broadcast, setBroadcast] = useState<PracticeBroadcast | null>(null);
   const [issue, setIssue] = useState("");
   const changedAt = useRef(0);
+  const accepted = useRef<PracticeBroadcast | null>(null);
   const stage = useRef<HTMLCanvasElement>(null);
+  const activeRoll = useRef<{ id: string; players: string[]; offset: number } | null>(null);
+  const [settling, setSettling] = useState(false);
 
   const accept = useCallback((value: PracticeBroadcast) => {
-    setBroadcast((current) => {
-      if (current?.id === value.id && current.serverNow > value.serverNow) return current;
-      return value;
-    });
     setIssue("");
+    const previous = accepted.current;
+    if (previous?.id === value.id && (previous.serverNow > value.serverNow ||
+      (previous.players.length === value.players.length && previous.revealAt === value.revealAt &&
+        previous.rollDurationMs === value.rollDurationMs && previous.videoUrl === value.videoUrl))) return;
+    accepted.current = value;
+    setSettling(Boolean(previous?.id === value.id && previous.revealAt !== null && value.revealAt === null &&
+      value.players.length === previous.players.length + 1 && !window.matchMedia("(prefers-reduced-motion: reduce)").matches));
+    setBroadcast(value);
   }, []);
 
   const onHostUpdate = useCallback((value: PracticeBroadcast) => {
@@ -224,23 +231,57 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
     if (!context) return;
     const players = broadcast?.players ?? [];
     const revealAt = broadcast?.revealAt ?? null;
-    const snapshotAt = performance.now();
     const serverNow = broadcast?.serverNow ?? 0;
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const render = () => paintPracticeStage(context, players,
-      revealAt === null ? null : revealAt - serverNow - (performance.now() - snapshotAt),
-      motion.matches, broadcast?.rollDurationMs ?? undefined);
-    render();
-    if (!host && (revealAt === null || motion.matches)) return;
-    const timer = setInterval(render, revealAt !== null && !motion.matches ? 34 : 200);
-    return () => clearInterval(timer);
+    const duration = broadcast?.rollDurationMs ?? 8_000;
+    const started = performance.now();
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const previous = activeRoll.current;
+    const winner = players.at(-1);
+    let interval: ReturnType<typeof setInterval> | undefined;
+    if (broadcast && revealAt !== null) {
+      const roll = () => {
+        const elapsed = duration - (revealAt - serverNow) + performance.now() - started;
+        const offset = practiceReelOffset(elapsed, duration);
+        activeRoll.current = { id: broadcast.id, players, offset };
+        paintPracticeStage(context, players, offset, reduced);
+      };
+      roll();
+      interval = setInterval(roll, reduced ? 200 : 34);
+    } else {
+      const still = () => paintPracticeStage(context, players, null, reduced);
+      activeRoll.current = null;
+      if (previous && previous.id === broadcast?.id && players.length === previous.players.length + 1 && winner && !reduced) {
+        const target = practiceReelLanding(previous.players, previous.offset, winner);
+        const land = () => {
+          const progress = Math.min(1, (performance.now() - started) / reelLandingDuration);
+          const offset = previous.offset + (target - previous.offset) * (1 - (1 - progress) ** 3);
+          paintPracticeStage(context, previous.players, offset, false);
+        };
+        land();
+        interval = setInterval(land, 34);
+        const finish = setTimeout(() => {
+          clearInterval(interval);
+          still();
+          setSettling(false);
+          if (host) interval = setInterval(still, 200);
+        }, reelLandingDuration);
+        return () => {
+          clearTimeout(finish);
+          clearInterval(interval);
+        };
+      }
+      still();
+      if (host) interval = setInterval(still, 200);
+    }
+    return () => clearInterval(interval);
   }, [broadcast, host]);
 
   const players = broadcast?.players ?? [];
-  const rolling = broadcast?.revealAt != null;
+  const awaitingReveal = broadcast?.revealAt != null;
+  const rolling = awaitingReveal || settling;
   const complete = players.length === practicePlayers.length;
   const current = players.at(-1);
-  const position = Math.min(players.length + (rolling || !current ? 1 : 0), practicePlayers.length);
+  const position = Math.min(players.length + (awaitingReveal || !current ? 1 : 0), practicePlayers.length);
   const state = broadcast?.videoUrl ? "Replay available" : complete ? "Draw complete" : rolling || players.length ? "Live rehearsal" : "Waiting for the host";
 
   return (
@@ -254,7 +295,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
           </div>
           <span className={styles.status}><i data-live={rolling || (players.length > 0 && !complete)} aria-hidden="true" />{state}</span>
         </header>
-        {host && broadcast ? <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} stage={stage} /> : null}
+        {host && broadcast ? <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} stage={stage} settling={settling} /> : null}
         {broadcast?.videoUrl && !host ? (
           <section className={styles.video} aria-label="Video replay">
             <video controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label="Lee Ford Singles practice draw video replay" />

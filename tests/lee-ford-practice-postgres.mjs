@@ -9,6 +9,7 @@ try {
     create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);`);
   await db.exec(readFileSync("supabase/migrations/20261205_lee_ford_practice_broadcast.sql", "utf8"));
   await db.exec(readFileSync("supabase/migrations/20261206_lee_ford_eight_second_roll.sql", "utf8"));
+  await db.exec(readFileSync("supabase/migrations/20261207_lee_ford_variable_roll.sql", "utf8"));
   const row = async () => (await db.query("select id,reveals from lee_ford_practice_draws")).rows[0];
   const { id } = await row();
   const draw = (expected) => db.query("select reveal_lee_ford_practice_player($1,$2)", [id, expected]);
@@ -22,10 +23,14 @@ try {
   await draw(1);
   const firstRoll = (await row()).reveals;
   assert.equal(firstRoll.length, 1);
-  assert.equal(Date.parse(firstRoll[0].revealAt) - Date.parse(firstRoll[0].startedAt), 8_000);
+  const initialDuration = Date.parse(firstRoll[0].revealAt) - Date.parse(firstRoll[0].startedAt);
+  assert.ok(initialDuration >= 6_000 && initialDuration <= 15_000);
   for (let i = 1; i < 8; i++) {
     await db.query("update lee_ford_practice_draws set reveals=jsonb_set(reveals,array[$2::text,'revealAt'],to_jsonb(clock_timestamp()-interval '1 second')) where id=$1", [id, i - 1]);
     await draw(i);
+    const { revealAt, startedAt } = (await row()).reveals.at(-1);
+    const duration = Date.parse(revealAt) - Date.parse(startedAt);
+    assert.ok(duration >= 6_000 && duration <= 15_000);
   }
   await draw(8);
   const final = (await row()).reveals;
