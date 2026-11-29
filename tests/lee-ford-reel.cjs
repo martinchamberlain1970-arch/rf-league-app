@@ -88,3 +88,21 @@ test("the live stage mirrors the knockout slot order and marks byes as soon as r
   assert.equal(partial[0].away, null);
   assert.equal(partial[1].home, undefined);
 });
+
+test("the ladder follows the published match numbering and advances opening byes", () => {
+  const ladder = knockout.knockoutLadder(["A", "B", "C", "D", "E", "F"]);
+  const actual = JSON.parse(JSON.stringify(ladder));
+  assert.deepEqual(actual, [
+    [
+      { number: 1, home: "A", away: null },
+      { number: 2, home: "C", away: "D" },
+      { number: 3, home: "B", away: null },
+      { number: 4, home: "E", away: "F" },
+    ],
+    [
+      { number: 5, home: "A", away: "Winner of match 2" },
+      { number: 6, home: "B", away: "Winner of match 4" },
+    ],
+    [{ number: 7, home: "Winner of match 5", away: "Winner of match 6" }],
+  ]);
+});

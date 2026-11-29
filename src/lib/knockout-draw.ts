@@ -49,6 +49,22 @@ export function knockoutOpeningRound<T>(ordered: readonly T[]) {
   return ties;
 }
 
+export function knockoutLadder(entrants: readonly string[]) {
+  const opening = knockoutOpeningRound(entrants).map(({ home, away }, index) => ({ number: index + 1, home, away }));
+  const ladder = opening.length ? [opening] : [];
+  let nextNumber = opening.length + 1;
+  for (let previous = opening; previous.length > 1; ) {
+    const advancing = (tie: (typeof opening)[number]) => tie.away === null ? tie.home : `Winner of match ${tie.number}`;
+    previous = Array.from({ length: previous.length / 2 }, (_, index) => ({
+      number: nextNumber++,
+      home: advancing(previous[index * 2]),
+      away: advancing(previous[index * 2 + 1]),
+    }));
+    ladder.push(previous);
+  }
+  return ladder;
+}
+
 export function shuffleDraw<T>(entries: readonly T[], random = Math.random) {
   const shuffled = [...entries];
   for (let i = shuffled.length - 1; i > 0; i -= 1) {
