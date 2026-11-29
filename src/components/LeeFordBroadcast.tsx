@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import DrawBracket from "./DrawBracket";
 import DrawLadder from "./DrawLadder";
 import useAdminStatus from "@/components/useAdminStatus";
 import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
@@ -184,7 +185,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const stage = useRef<HTMLCanvasElement>(null);
   const screen = useRef<HTMLElement>(null);
   const [presentation, setPresentation] = useState(false);
-  const [view, setView] = useState<{ id: string; mode: "ladder" | "stage" | "replay" } | null>(null);
+  const [view, setView] = useState<{ id: string; mode: "bracket" | "ladder" | "stage" | "replay" } | null>(null);
 
   useEffect(() => {
     const exit = () => { if (!document.fullscreenElement) setPresentation(false); };
@@ -346,13 +347,15 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
 
   const activeView = view && view.id === broadcast?.id ? view.mode : broadcast?.videoUrl && !host ? "replay" : "stage";
   const showLadder = activeView === "ladder" && complete && !rolling;
+  const showBracket = activeView === "bracket" && complete && !rolling;
+  const showResults = showLadder || showBracket;
   const showReplay = activeView === "replay" && Boolean(broadcast?.videoUrl);
-  const selectView = (mode: "ladder" | "stage" | "replay") => {
+  const selectView = (mode: "bracket" | "ladder" | "stage" | "replay") => {
     if (broadcast) setView({ id: broadcast.id, mode });
   };
 
   return (
-    <main className={styles.screen} ref={screen} data-presentation={presentation}>
+    <main className={styles.screen} ref={screen} data-presentation={presentation} data-bracket={showBracket}>
       <div className={styles.shell}>
         <header className={styles.heading}>
           <div>
@@ -364,35 +367,39 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
         </header>
         <div className={styles.toolbar} aria-label="Draw view">
           {complete && !rolling ? (
-            <button type="button" onClick={() => selectView(showLadder ? (broadcast?.videoUrl && !host ? "replay" : "stage") : "ladder")}>
-              {showLadder ? broadcast?.videoUrl && !host ? "Back to replay" : "Back to draw" : "Show round-by-round ladder"}
-            </button>
+            <>
+              <button type="button" aria-pressed={showBracket} onClick={() => selectView("bracket")}>Show whole bracket</button>
+              <button type="button" aria-pressed={showLadder} onClick={() => selectView("ladder")}>Show round-by-round ladder</button>
+            </>
           ) : null}
-          {broadcast?.videoUrl && !showLadder ? (
-            <button type="button" onClick={() => selectView(showReplay ? "stage" : "replay")}>{showReplay ? "Show draw stage" : "Watch replay"}</button>
+          {showResults || broadcast?.videoUrl ? (
+            <button type="button" onClick={() => selectView(showResults || showReplay ? (showResults && broadcast?.videoUrl && !host ? "replay" : "stage") : "replay")}>
+              {showResults ? broadcast?.videoUrl && !host ? "Back to replay" : "Back to draw" : showReplay ? "Show draw stage" : "Watch replay"}
+            </button>
           ) : null}
           <button type="button" onClick={() => void togglePresentation()}>{presentation ? "Exit full screen" : "Full screen"}</button>
         </div>
         {host && broadcast ? (
-          <div hidden={showLadder || showReplay}>
+          <div hidden={showResults || showReplay}>
             <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} stage={stage} settling={settling} />
           </div>
         ) : null}
         <div className={styles.content}>
+          {showBracket ? <DrawBracket entrants={players} /> : null}
           {showLadder ? <DrawLadder key={broadcast?.id} entrants={players} /> : null}
           {showReplay && broadcast?.videoUrl ? (
             <section className={styles.video} aria-label="Video replay">
               <video controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label={`${heading} draw video replay`} />
             </section>
           ) : null}
-          <section hidden={showLadder || showReplay} className={styles.stage} aria-label="Draw stage">
+          <section hidden={showResults || showReplay} className={styles.stage} aria-label="Draw stage">
             <canvas ref={stage} width={stageWidth} height={stageHeight} aria-hidden="true" />
             <p className="sr-only" aria-live="polite" aria-atomic="true">
               {total ? `Entry ${position} of ${total} · ` : ""}{rolling ? "Drawing player…" : current ?? "Ready for the draw"}
             </p>
           </section>
         </div>
-        {!host && complete && !broadcast?.videoUrl && !showLadder ? <p className={styles.notice} role="status">The video replay is being prepared. It will appear here when ready.</p> : null}
+        {!host && complete && !broadcast?.videoUrl && !showResults ? <p className={styles.notice} role="status">The video replay is being prepared. It will appear here when ready.</p> : null}
         {issue ? <p className={styles.notice} role="status">{issue}</p> : null}
       </div>
     </main>

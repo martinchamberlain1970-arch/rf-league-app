@@ -38,7 +38,8 @@ test("the reel brakes forward from its current speed and holds the same final fr
         const names = [];
         const canvas = new Proxy({
           createRadialGradient() { return { addColorStop() {} }; },
-          fillText(name, x, y) { if (y >= 154 && y <= 434) names.push({ name, y }); },
+          createLinearGradient() { return { addColorStop() {} }; },
+          fillText(name, x, y) { if (practice.practicePlayers.includes(name) && y >= 154 && y <= 434) names.push({ name, y }); },
         }, { get: (object, key) => object[key] ?? (() => {}) });
         paintPracticeStage(canvas, previous, target, false);
         const finalRollingFrame = names.splice(0);

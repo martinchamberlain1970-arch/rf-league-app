@@ -92,3 +92,55 @@
   .pairings li > p { margin-bottom:2px; }
   .pager { margin-top:5px; }
 }
+
+.screen[data-bracket="true"] .shell { width:min(100%,1440px); }
+.bracket {
+  display:grid;
+  grid-template-rows:auto minmax(0,1fr);
+  gap:8px;
+  height:min(63dvh,650px);
+  min-height:0;
+  padding:clamp(6px,1vw,14px);
+  border:1px solid #386a60;
+  border-radius:18px;
+  background:#102022;
+}
+.bracketHeadings { display:grid; text-align:center; gap:0; }
+.bracketHeadings h2 { color:#b8efc9; font-size:clamp(.52rem,1.65vw,1rem); font-weight:750; line-height:1.1; }
+.bracketMatches { position:relative; container-type:size; }
+.bracketMatches ol { margin:0; padding:0; list-style:none; }
+.bracketMatch {
+  position:absolute;
+  height:calc(var(--match-height) * 1%);
+  max-height:84px;
+  transform:translateY(-50%);
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  gap:0;
+  min-width:0;
+  padding-inline:clamp(2px,1cqw,10px);
+  border:1px solid #508e71;
+  border-radius:4px;
+  background:#182f2a;
+  font-size:clamp(3px,min(2.5cqw,calc(var(--match-height) * 1cqh / 3.8)),14px);
+  line-height:1.05;
+  overflow:hidden;
+}
+.bracketMatch :is(small,strong,span) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bracketMatch small { color:#b5dcbd; font-size:.8em; }
+.bracketLines {
+  position:absolute;
+  border-block:1px solid #7bb799;
+  width:100%;
+}
+.bracketLines span {
+  position:absolute;
+  inset:-1px 0 -1px 50%;
+  border-left:1px solid #7bb799;
+  background:linear-gradient(#7bb799,#7bb799) left center / 100% 1px no-repeat, #102022;
+}
+@media (min-width:700px) { .bracket { height:100%; } }
+.screen[data-presentation="true"] .bracket { height:100%; }
+
+.toolbar button[aria-pressed="true"] { background:#285446; border-color:#8ac49e; }

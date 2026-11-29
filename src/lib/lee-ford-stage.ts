@@ -45,6 +45,72 @@ export function stagePairings(players: readonly string[], total: number) {
   }));
 }
 
+function paintSnookerTable(context: CanvasRenderingContext2D) {
+  const rounded = (x: number, y: number, width: number, height: number, radius: number, colour: string | CanvasGradient) => {
+    context.beginPath();
+    context.roundRect(x, y, width, height, radius);
+    context.fillStyle = colour;
+    context.fill();
+  };
+  const wood = context.createLinearGradient(0, 168, 0, 643);
+  wood.addColorStop(0, "#8a5335");
+  wood.addColorStop(0.18, "#4d281e");
+  wood.addColorStop(0.82, "#351c17");
+  wood.addColorStop(1, "#6d3d28");
+  rounded(18, 177, 924, 476, 31, "#081315");
+  rounded(18, 168, 924, 476, 31, wood);
+  rounded(32, 181, 896, 450, 26, "#b08b56");
+  rounded(37, 186, 886, 440, 22, "#254438");
+
+  const baize = context.createLinearGradient(0, 198, 0, 613);
+  baize.addColorStop(0, "#226a45");
+  baize.addColorStop(0.47, "#1d6541");
+  baize.addColorStop(1, "#124b31");
+  rounded(50, 198, 860, 416, 16, baize);
+
+  context.strokeStyle = "#d0e5bd80";
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(236, 203);
+  context.lineTo(236, 608);
+  context.stroke();
+  context.beginPath();
+  context.arc(236, 523, 69, Math.PI / 2, Math.PI * 1.5);
+  context.stroke();
+
+  for (const [x, y] of [[50,198], [480,192], [910,198], [50,614], [480,620], [910,614]]) {
+    context.beginPath();
+    context.arc(x, y, 17, 0, Math.PI * 2);
+    context.fillStyle = "#b08b56";
+    context.fill();
+    context.beginPath();
+    context.arc(x, y, 13, 0, Math.PI * 2);
+    context.fillStyle = "#081715";
+    context.fill();
+  }
+
+  const ball = (x: number, y: number, colour: string) => {
+    const shade = context.createRadialGradient(x - 2.5, y - 3, 0, x, y, 8);
+    shade.addColorStop(0, "#ffffff");
+    shade.addColorStop(0.23, colour);
+    shade.addColorStop(1, "#111c17");
+    context.beginPath();
+    context.arc(x, y, 8, 0, Math.PI * 2);
+    context.fillStyle = shade;
+    context.fill();
+  };
+  ball(196, 511, "#f7f2d7");
+  ball(236, 454, "#efca39");
+  ball(236, 523, "#af704d");
+  ball(236, 592, "#29a84a");
+  ball(480, 523, "#3699e4");
+  ball(627, 523, "#ef82ae");
+  for (let row = 0; row < 5; row++) {
+    for (let red = 0; red <= row; red++) ball(649 + row * 15, 523 + (red - row / 2) * 17, "#d9353c");
+  }
+  ball(764, 523, "#454850");
+}
+
 export function paintPracticeStage(
   context: CanvasRenderingContext2D,
   players: readonly string[],
@@ -64,6 +130,7 @@ export function paintPracticeStage(
   background.addColorStop(1, "#0c1721");
   context.fillStyle = background;
   context.fillRect(0, 0, stageWidth, stageHeight);
+  paintSnookerTable(context);
   context.textAlign = "center";
   context.textBaseline = "middle";
 
@@ -82,10 +149,10 @@ export function paintPracticeStage(
 
   context.save();
   context.beginPath();
-  context.roundRect(105, 181, 750, 226, 20);
+  context.roundRect(105, 212, 750, 165, 20);
   context.clip();
   context.fillStyle = "#0e272b";
-  context.fillRect(105, 181, 750, 226);
+  context.fillRect(105, 212, 750, 165);
   context.fillStyle = "#1e483e";
   context.fillRect(105, reelCenter - 36, 750, 72);
   context.strokeStyle = "#b79556";
@@ -107,20 +174,21 @@ export function paintPracticeStage(
   context.restore();
 
   text(rolling ? "DRAWING PLAYER" : ready ? "WAITING FOR THE HOST" : players.length === pool.length ? "DRAW COMPLETE" : "PLAYER DRAWN",
-    480, 449, "700 21px", "#93ddbf");
+    480, 408, "700 21px", "#93ddbf");
 
   const pairs = stagePairings(players, pool.length);
   const current = pairs.findIndex(({ index, otherIndex }) => index === position - 1 || otherIndex === position - 1);
   const first = Math.min(Math.max(0, current - 1), Math.max(0, pairs.length - 4));
   pairs.slice(first, first + 4).forEach(({ home, away }, index) => {
-    const y = 481 + index * 62;
-    context.fillStyle = "#122c30";
+    const x = 18 + (index % 2) * 468;
+    const y = 655 + Math.floor(index / 2) * 47;
+    context.fillStyle = "#122a25";
     context.beginPath();
-    context.roundRect(41, y, 878, 54, 9);
+    context.roundRect(x, y, 456, 40, 7);
     context.fill();
-    text(`TIE ${first + index + 1}`, 111, y + 27, "700 21px", "#93ddbf");
-    text(home ?? "—", 309, y + 27, "680 28px", "#faf5e8", 246);
-    text(away === null ? "" : "vs", 455, y + 27, "500 23px", "#a7c1b7");
-    text(away === null ? "Bye" : away ?? "—", 686, y + 27, "680 28px", "#faf5e8", 360);
+    text(`MATCH ${first + index + 1}`, x + 53, y + 20, "700 15px", "#afe3be");
+    text(home ?? "—", x + 177, y + 20, "680 19px", "#faf5e8", 135);
+    text(away === null ? "" : "vs", x + 256, y + 20, "500 16px", "#a7c1b7");
+    text(away === null ? "Bye" : away ?? "—", x + 355, y + 20, "680 19px", "#faf5e8", 166);
   });
 }
