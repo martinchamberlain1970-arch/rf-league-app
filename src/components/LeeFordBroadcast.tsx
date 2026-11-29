@@ -188,9 +188,14 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   );
 }
 
-export default function LeeFordBroadcast({ host = false, sessionId, competitionId }: { host?: boolean; sessionId?: string; competitionId?: string }) {
+export default function LeeFordBroadcast({ host = false, sessionId, competitionId, privateRehearsal = false }: {
+  host?: boolean; sessionId?: string; competitionId?: string; privateRehearsal?: boolean;
+}) {
   const [broadcast, setBroadcast] = useState<PracticeBroadcast | null>(null);
   const [issue, setIssue] = useState("");
+  const [loadingEntrants, setLoadingEntrants] = useState(false);
+  const [pendingEntrants, setPendingEntrants] = useState(0);
+  const privateTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const changedAt = useRef(0);
   const accepted = useRef<PracticeBroadcast | null>(null);
   const stage = useRef<HTMLCanvasElement>(null);
@@ -243,7 +248,50 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     accept(value);
   }, [accept]);
 
+  useEffect(() => () => clearTimeout(privateTimer.current), []);
+
+  async function loadEntrants() {
+    setLoadingEntrants(true);
+    setIssue("");
+    try {
+      const { data } = await supabase?.auth.getSession() ?? { data: null };
+      if (!data?.session) throw new Error("Sign in as System Owner to load the Lee Ford entries.");
+      const response = await fetch(`${practiceDrawApi}/entrants`, {
+        headers: { Authorization: `Bearer ${data.session.access_token}` }, cache: "no-store",
+      });
+      const roster = await response.json();
+      if (!response.ok) throw new Error(roster.error ?? "The entrant list is unavailable.");
+      setPendingEntrants(roster.pending);
+      setView(null);
+      accept({ id: crypto.randomUUID(), pool: roster.pool, players: [], revealAt: null, rollDurationMs: null, serverNow: Date.now(), videoUrl: null });
+    } catch (error) {
+      setIssue(error instanceof Error ? error.message : "The entrant list is unavailable.");
+    } finally {
+      setLoadingEntrants(false);
+    }
+  }
+
+  function revealPrivateEntrant() {
+    const current = accepted.current;
+    if (!current?.pool || current.revealAt !== null || settling) return;
+    const remaining = current.pool.filter((entrant) => !current.players.includes(entrant));
+    if (!remaining.length) return;
+    const entrant = remaining[Math.floor(Math.random() * remaining.length)];
+    const finish = () => accept({
+      ...current, players: [...current.players, entrant], revealAt: null, rollDurationMs: null, serverNow: Date.now(),
+    });
+    if (remaining.length === 1) {
+      finish();
+    } else {
+      const now = Date.now();
+      const duration = 4_000 + Math.floor(Math.random() * 2_501);
+      accept({ ...current, revealAt: now + duration, rollDurationMs: duration, serverNow: now });
+      privateTimer.current = setTimeout(finish, duration);
+    }
+  }
+
   useEffect(() => {
+    if (privateRehearsal) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     let fetching = false;
@@ -283,13 +331,13 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
     };
-  }, [accept, competitionId, host, sessionId]);
+  }, [accept, competitionId, host, privateRehearsal, sessionId]);
 
   useEffect(() => {
     const context = stage.current?.getContext("2d");
     if (!context) return;
     const players = broadcast?.players ?? [];
-    const pool = broadcast?.pool ?? (competitionId ? [] : practicePlayers);
+    const pool = broadcast?.pool ?? (competitionId || privateRehearsal ? [] : practicePlayers);
     const title = competitionId ? broadcast?.title ?? "Official competition draw" : undefined;
     const revealAt = broadcast?.revealAt ?? null;
     const serverNow = broadcast?.serverNow ?? 0;
@@ -355,19 +403,21 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       clearInterval(stillTimer);
       clearTimeout(endCardTimer);
     };
-  }, [broadcast, competitionId, host]);
+  }, [broadcast, competitionId, host, privateRehearsal]);
 
   const players = broadcast?.players ?? [];
   const awaitingReveal = broadcast?.revealAt != null;
   const rolling = awaitingReveal || settling;
-  const total = (broadcast?.pool ?? (competitionId ? [] : practicePlayers)).length;
+  const total = (broadcast?.pool ?? (competitionId || privateRehearsal ? [] : practicePlayers)).length;
   const complete = total > 0 && players.length === total;
   const heading = competitionId ? broadcast?.title ?? "Official competition draw" : "Lee Ford Singles";
   const current = players.at(-1);
   const position = Math.min(players.length + (awaitingReveal || !current ? 1 : 0), total);
   const caption = total > 1 ? drawRevealCaption(stagePairings(players, total), position) : null;
   const revealLabel = caption ? [caption.phase, caption.slot].filter(Boolean).join(" · ") : total ? `Entry ${position} of ${total}` : null;
-  const state = complete && !rolling ? "Draw complete" : rolling || players.length || broadcast?.started ? (competitionId ? "Live draw" : "Live rehearsal") : "Waiting for the host";
+  const state = complete && !rolling ? "Draw complete" : rolling || players.length || broadcast?.started
+    ? competitionId ? "Live draw" : privateRehearsal ? "Rehearsal in progress" : "Live rehearsal"
+    : privateRehearsal ? broadcast ? "Ready to rehearse" : "Load entries to begin" : "Waiting for the host";
 
   const activeView = view && view.id === broadcast?.id ? view.mode : "stage";
   const showLadder = activeView === "ladder" && complete && !rolling;
@@ -385,7 +435,9 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           <div>
             <p className={styles.brand}>Rack &amp; Frame</p>
             <h1>{heading}</h1>
-            <p className={styles.sub}>{competitionId ? "Official competition draw" : `Practice draw · ${total} fictional players`}</p>
+            <p className={styles.sub}>{competitionId ? "Official competition draw"
+              : privateRehearsal ? total ? `Private rehearsal · ${total - pendingEntrants} approved · ${pendingEntrants} awaiting approval` : "Private rehearsal with current entrants"
+              : `Practice draw · ${total} fictional players`}</p>
           </div>
           <span className={styles.status}><i data-live={rolling || (players.length > 0 && !complete)} aria-hidden="true" />{state}</span>
         </header>
@@ -403,6 +455,21 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           ) : null}
           <button type="button" onClick={() => void togglePresentation()}>{presentation ? "Exit full screen" : "Full screen"}</button>
         </div>
+        {privateRehearsal && !showResults ? (
+          <aside className={styles.host} aria-label="Private rehearsal controls">
+            <div className={styles.actions}>
+              {broadcast && !complete ? (
+                <button className={styles.primary} type="button" disabled={rolling} onClick={revealPrivateEntrant}>{rolling ? "Drawing…" : total - players.length === 1 ? "Reveal last entry" : "Draw player"}</button>
+              ) : (
+                <button className={styles.primary} type="button" disabled={loadingEntrants} onClick={() => void loadEntrants()}>
+                  {loadingEntrants ? "Loading entries…" : complete ? "Start another rehearsal" : "Load current entries"}
+                </button>
+              )}
+              {!broadcast && <Link href={`/auth/sign-in?next=${encodeURIComponent(practiceDrawPath + "/entrants")}`}>Sign in</Link>}
+            </div>
+            <p>Practice pairings are visible only in this tab.</p>
+          </aside>
+        ) : null}
         {host && broadcast ? (
           <div hidden={showResults || showReplay}>
             <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} stage={stage} settling={settling} />
@@ -425,7 +492,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
             </p>
           </section>
         </div>
-        {!host && complete && !broadcast?.videoUrl && !showResults ? <p className={styles.notice} role="status">The video replay is being prepared. It will appear here when ready.</p> : null}
+        {!host && !privateRehearsal && complete && !broadcast?.videoUrl && !showResults ? <p className={styles.notice} role="status">The video replay is being prepared. It will appear here when ready.</p> : null}
         {issue ? <p className={styles.notice} role="status">{issue}</p> : null}
       </div>
     </main>
