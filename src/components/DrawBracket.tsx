@@ -1,9 +1,11 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { knockoutLadder, knockoutRoundLabel } from "@/lib/knockout-draw";
 import styles from "./LeeFordBroadcast.module.css";
 
 export default function DrawBracket({ entrants }: { entrants: readonly string[] }) {
+  const [selectedNumber, setSelectedNumber] = useState(0);
   const rounds = knockoutLadder(entrants);
+  const selected = rounds.flat().find(({ number }) => number === selectedNumber);
   const columns = rounds.length;
   const columnWidth = 100 / columns;
   const openingSlots = rounds[0].length;
@@ -29,16 +31,38 @@ export default function DrawBracket({ entrants }: { entrants: readonly string[] 
                       <span />
                     </div>
                   ) : null}
-                  <div className={styles.bracketMatch} style={{ left: `${x + columnWidth * 0.11}%`, width: `${columnWidth * 0.78}%`, top: `${y}%` }}>
+                  <button type="button" className={styles.bracketMatch} aria-pressed={number === selectedNumber}
+                    onClick={() => setSelectedNumber(number)} style={{ left: `${x + columnWidth * 0.11}%`, width: `${columnWidth * 0.78}%`, top: `${y}%` }}>
                     <small>Match {number}</small>
                     <strong title={home}>{home}</strong>
                     <span title={away ?? "Bye"}>{away ?? "Bye"}</span>
-                  </div>
+                  </button>
                 </li>
               );
             })}
           </ol>
         ))}
+      </div>
+      <div className={styles.bracketDetails}>
+        <label>
+          <span className="sr-only">Choose a match</span>
+          <select value={selectedNumber} onChange={(event) => setSelectedNumber(Number(event.target.value))}>
+            <option value={0}>Choose a match</option>
+            {rounds.map((ties, round) => (
+              <optgroup key={round} label={knockoutRoundLabel(round + 1, columns)}>
+                {ties.map(({ number }) => <option key={number} value={number}>Match {number}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+        <div className={styles.bracketNames} aria-live="polite">
+          {selected ? (
+            <>
+              <strong>{selected.home}</strong>
+              {selected.away === null ? <span>Bye</span> : <><span>vs</span><strong>{selected.away}</strong></>}
+            </>
+          ) : <p>Tap a match to see the full names.</p>}
+        </div>
       </div>
     </section>
   );

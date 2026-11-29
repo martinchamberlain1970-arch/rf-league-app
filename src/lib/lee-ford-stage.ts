@@ -75,7 +75,7 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
   context.lineTo(236, 608);
   context.stroke();
   context.beginPath();
-  context.arc(236, 523, 69, Math.PI / 2, Math.PI * 1.5);
+  context.arc(236, 406, 69, Math.PI / 2, Math.PI * 1.5);
   context.stroke();
 
   for (const [x, y] of [[50,198], [480,192], [910,198], [50,614], [480,620], [910,614]]) {
@@ -99,16 +99,16 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
     context.fillStyle = shade;
     context.fill();
   };
-  ball(196, 511, "#f7f2d7");
-  ball(236, 454, "#efca39");
-  ball(236, 523, "#af704d");
-  ball(236, 592, "#29a84a");
-  ball(480, 523, "#3699e4");
-  ball(627, 523, "#ef82ae");
+  ball(78, 266, "#f7f2d7");
+  ball(81, 330, "#efca39");
+  ball(236, 406, "#af704d");
+  ball(236, 475, "#29a84a");
+  ball(480, 461, "#3699e4");
+  ball(627, 426, "#ef82ae");
   for (let row = 0; row < 5; row++) {
-    for (let red = 0; red <= row; red++) ball(649 + row * 15, 523 + (red - row / 2) * 17, "#d9353c");
+    for (let red = 0; red <= row; red++) ball(649 + row * 15, 426 + (red - row / 2) * 17, "#d9353c");
   }
-  ball(764, 523, "#454850");
+  ball(879, 272, "#454850");
 }
 
 export function paintPracticeStage(
@@ -179,9 +179,12 @@ export function paintPracticeStage(
   const pairs = stagePairings(players, pool.length);
   const current = pairs.findIndex(({ index, otherIndex }) => index === position - 1 || otherIndex === position - 1);
   const first = Math.min(Math.max(0, current - 1), Math.max(0, pairs.length - 4));
+  if (pairs.length > 4) {
+    text(`MATCHES ${first + 1}–${first + 4} OF ${pairs.length}`, 480, 655, "700 15px", "#afe3be");
+  }
   pairs.slice(first, first + 4).forEach(({ home, away }, index) => {
     const x = 18 + (index % 2) * 468;
-    const y = 655 + Math.floor(index / 2) * 47;
+    const y = 670 + Math.floor(index / 2) * 43;
     context.fillStyle = "#122a25";
     context.beginPath();
     context.roundRect(x, y, 456, 40, 7);

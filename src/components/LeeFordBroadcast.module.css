@@ -96,7 +96,7 @@
 .screen[data-bracket="true"] .shell { width:min(100%,1440px); }
 .bracket {
   display:grid;
-  grid-template-rows:auto minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto;
   gap:8px;
   height:min(63dvh,650px);
   min-height:0;
@@ -112,6 +112,8 @@
 .bracketMatch {
   position:absolute;
   height:calc(var(--match-height) * 1%);
+  cursor:pointer;
+  text-align:left;
   max-height:84px;
   transform:translateY(-50%);
   display:flex;
@@ -128,6 +130,31 @@
   overflow:hidden;
 }
 .bracketMatch :is(small,strong,span) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.bracketMatch[aria-pressed="true"] { background:#32614e; border-color:#ddbc78; z-index:1; }
+.bracketMatch:focus-visible { outline:2px solid #f4d58e; outline-offset:2px; z-index:2; }
+.bracketDetails {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  border-top:1px solid #386a60;
+  padding-top:8px;
+  min-width:0;
+}
+.bracketDetails select {
+  padding:7px 9px;
+  min-height:40px;
+  max-width:100%;
+  border:1px solid #508e71;
+  border-radius:8px;
+  background:#182f2a;
+  color:#f8f5eb;
+}
+.bracketNames { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; min-width:0; font-size:clamp(.9rem,2.5vw,1.1rem); line-height:1.2; overflow-wrap:anywhere; }
+.bracketNames p, .bracketNames span { color:#b8efc9; }
+@media(max-width:570px) {
+  .bracketDetails { flex-wrap:wrap; gap:5px; }
+  .bracketNames { width:100%; }
+}
 .bracketMatch small { color:#b5dcbd; font-size:.8em; }
 .bracketLines {
   position:absolute;
