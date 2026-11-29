@@ -6,7 +6,7 @@ import DrawBracket from "./DrawBracket";
 import DrawLadder from "./DrawLadder";
 import useAdminStatus from "@/components/useAdminStatus";
 import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
-import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
+import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
 import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
@@ -44,7 +44,7 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   const api = official ? officialDrawApi : practiceDrawApi;
   const audiencePath = `${official ? officialDrawPath : practiceDrawPath}/${broadcast.id}`;
   const bucket = official ? officialReplayBucket : practiceReplayBucket;
-  const limitMb = official ? 40 : 5;
+  const limitMb = official ? 40 : practiceReplayLimitMb;
   const allowed = official ? canManageLeagueRole(admin.role) : isSuperRole(admin.role);
   const started = Boolean(broadcast.players.length || broadcast.revealAt !== null);
 
@@ -361,7 +361,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           <div>
             <p className={styles.brand}>Rack &amp; Frame</p>
             <h1>{heading}</h1>
-            <p className={styles.sub}>{competitionId ? "Official competition draw" : "Practice draw · eight fictional players"}</p>
+            <p className={styles.sub}>{competitionId ? "Official competition draw" : `Practice draw · ${total} fictional players`}</p>
           </div>
           <span className={styles.status}><i data-live={rolling || (players.length > 0 && !complete)} aria-hidden="true" />{state}</span>
         </header>

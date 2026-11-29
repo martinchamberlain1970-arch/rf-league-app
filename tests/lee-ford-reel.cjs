@@ -14,7 +14,7 @@ function load(path, dependencies = {}) {
 
 const knockout = load("src/lib/knockout-draw.ts");
 const practice = load("src/lib/lee-ford-practice.ts");
-const { paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelTipReturn, reelTipsForward, stagePairings } = load(
+const { reelCenter, paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelTipReturn, reelTipsForward, stagePairings } = load(
   "src/lib/lee-ford-stage.ts", { "./lee-ford-practice": practice, "./knockout-draw": knockout },
 );
 
@@ -45,7 +45,7 @@ test("the reel brakes forward from its current speed and holds the same final fr
         const finalRollingFrame = names.splice(0);
         paintPracticeStage(canvas, [...previous, winner], target, false, previous);
         assert.deepEqual(names, finalRollingFrame);
-        assert.equal(names.find(({ y }) => y === 294)?.name, winner);
+        assert.equal(names.find(({ y }) => y === reelCenter)?.name, winner);
       }
     }
   }
@@ -106,4 +106,15 @@ test("the ladder follows the published match numbering and advances opening byes
     ],
     [{ number: 7, home: "Winner of match 5", away: "Winner of match 6" }],
   ]);
+});
+
+test("large and archived practice draws keep separate entrant pools and byes", () => {
+  const old = practice.practiceSnapshot({ id: "old", reveals: [], replay_path: null }, 0, null);
+  assert.equal(old.pool.length, 8);
+  const reveals = practice.largePracticePlayers.map((_, seat) => ({ seat, revealAt: new Date(0).toISOString() }));
+  const large = practice.practiceSnapshot({ id: "large", reveals, replay_path: null, entrant_count: 23 }, 0, null);
+  assert.equal(large.pool.length, 23);
+  assert.equal(large.players.at(-1), practice.largePracticePlayers.at(-1));
+  assert.equal(knockout.knockoutSize(large.pool.length).byes, 9);
+  assert.equal(knockout.knockoutOpeningRound(large.players).length, 16);
 });

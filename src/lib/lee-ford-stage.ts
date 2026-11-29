@@ -4,8 +4,8 @@ import { practicePlayers } from "./lee-ford-practice";
 export const stageWidth = 960;
 export const stageHeight = 760;
 
-const reelSpacing = 70;
-const reelCenter = 294;
+const reelSpacing = 49;
+export const reelCenter = 263;
 
 const reelSpeed = 0.0055;
 export const reelTipReturnDuration = 480;
@@ -71,11 +71,11 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
   context.strokeStyle = "#d0e5bd80";
   context.lineWidth = 1.5;
   context.beginPath();
-  context.moveTo(236, 203);
-  context.lineTo(236, 608);
+  context.moveTo(227, 203);
+  context.lineTo(227, 608);
   context.stroke();
   context.beginPath();
-  context.arc(236, 406, 69, Math.PI / 2, Math.PI * 1.5);
+  context.arc(227, 406, 70, Math.PI / 2, Math.PI * 1.5);
   context.stroke();
 
   for (const [x, y] of [[50,198], [480,192], [910,198], [50,614], [480,620], [910,614]]) {
@@ -89,26 +89,29 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
     context.fill();
   }
 
+  const ballRadius = 11.5;
   const ball = (x: number, y: number, colour: string) => {
-    const shade = context.createRadialGradient(x - 2.5, y - 3, 0, x, y, 8);
+    const shade = context.createRadialGradient(x - 2.5, y - 3, 0, x, y, ballRadius);
     shade.addColorStop(0, "#ffffff");
     shade.addColorStop(0.23, colour);
     shade.addColorStop(1, "#111c17");
     context.beginPath();
-    context.arc(x, y, 8, 0, Math.PI * 2);
+    context.arc(x, y, ballRadius, 0, Math.PI * 2);
     context.fillStyle = shade;
     context.fill();
   };
-  ball(78, 266, "#f7f2d7");
-  ball(81, 330, "#efca39");
-  ball(236, 406, "#af704d");
-  ball(236, 475, "#29a84a");
-  ball(480, 461, "#3699e4");
-  ball(627, 426, "#ef82ae");
+  ball(192, 431, "#f7f2d7");
+  ball(227, 336, "#29a84a");
+  ball(227, 406, "#af704d");
+  ball(227, 476, "#efca39");
+  ball(480, 406, "#3699e4");
+  ball(695, 406, "#ef82ae");
   for (let row = 0; row < 5; row++) {
-    for (let red = 0; red <= row; red++) ball(649 + row * 15, 426 + (red - row / 2) * 17, "#d9353c");
+    for (let red = 0; red <= row; red++) {
+      ball(719 + row * Math.sqrt(3) * ballRadius, 406 + (2 * red - row) * ballRadius, "#d9353c");
+    }
   }
-  ball(879, 272, "#454850");
+  ball(832, 406, "#454850");
 }
 
 export function paintPracticeStage(
@@ -149,15 +152,15 @@ export function paintPracticeStage(
 
   context.save();
   context.beginPath();
-  context.roundRect(105, 212, 750, 165, 20);
+  context.roundRect(105, 202, 750, 122, 20);
   context.clip();
   context.fillStyle = "#0e272b";
-  context.fillRect(105, 212, 750, 165);
+  context.fillRect(105, 202, 750, 122);
   context.fillStyle = "#1e483e";
-  context.fillRect(105, reelCenter - 36, 750, 72);
+  context.fillRect(105, reelCenter - 28, 750, 56);
   context.strokeStyle = "#b79556";
   context.lineWidth = 2;
-  context.strokeRect(107, reelCenter - 36, 746, 72);
+  context.strokeRect(107, reelCenter - 28, 746, 56);
 
   if (offset !== null && remaining.length && !reducedMotion) {
     const base = Math.floor(offset);
@@ -174,7 +177,7 @@ export function paintPracticeStage(
   context.restore();
 
   text(rolling ? "DRAWING PLAYER" : ready ? "WAITING FOR THE HOST" : players.length === pool.length ? "DRAW COMPLETE" : "PLAYER DRAWN",
-    480, 408, "700 21px", "#93ddbf");
+    480, 563, "700 21px", "#93ddbf");
 
   const pairs = stagePairings(players, pool.length);
   const current = pairs.findIndex(({ index, otherIndex }) => index === position - 1 || otherIndex === position - 1);

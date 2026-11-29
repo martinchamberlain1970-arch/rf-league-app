@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { practicePlayers, practiceReplayBucket, practiceSnapshot } from "@/lib/lee-ford-practice";
+import { largePracticePlayers, practiceReplayBucket, practiceSnapshot } from "@/lib/lee-ford-practice";
 import { requireSuperUser } from "@/lib/server-role";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -12,7 +12,7 @@ const service = () => {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
 };
-const selection = "id,reveals,replay_path";
+const selection = "id,reveals,replay_path,entrant_count";
 type Service = NonNullable<ReturnType<typeof service>>;
 
 function snapshot(client: Service, row: Parameters<typeof practiceSnapshot>[0]) {
@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
   const id = body?.id;
   if (typeof id !== "string" || !uuid.test(id)) return failure("Select a practice broadcast.");
   if (body.action === "draw") {
-    if (!Number.isInteger(body.expectedCount) || body.expectedCount < 0 || body.expectedCount >= practicePlayers.length) return failure("Refresh the draw before continuing.");
+    if (!Number.isInteger(body.expectedCount) || body.expectedCount < 0 || body.expectedCount >= largePracticePlayers.length) return failure("Refresh the draw before continuing.");
     const { error } = await client.rpc("reveal_lee_ford_practice_player", { p_session_id: id, p_expected_count: body.expectedCount });
     if (error) return failure("The player could not be drawn. Try again.", 409);
     const result = await client.from("lee_ford_practice_draws").select(selection).eq("id", id).single();
@@ -63,9 +63,9 @@ export async function POST(request: NextRequest) {
   const { data, error } = await client.from("lee_ford_practice_draws").select(selection).eq("id", id).maybeSingle();
   if (error || !data) return failure("This practice broadcast could not be found.", 404);
   if (body.action === "new") {
-    if (!data.reveals.length) return reply(snapshot(client, data));
+    if (!data.reveals.length && data.entrant_count === largePracticePlayers.length) return reply(snapshot(client, data));
     const next = await client.from("lee_ford_practice_draws")
-      .upsert({ previous_id: id }, { onConflict: "previous_id", ignoreDuplicates: true }).select(selection).maybeSingle();
+      .upsert({ previous_id: id, entrant_count: largePracticePlayers.length }, { onConflict: "previous_id", ignoreDuplicates: true }).select(selection).maybeSingle();
     if (!next.error && !next.data) {
       const existing = await client.from("lee_ford_practice_draws").select(selection).eq("previous_id", id).maybeSingle();
       return existing.data ? reply(snapshot(client, existing.data)) : failure("The new rehearsal could not be opened.", 503);
@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
     return reply(snapshot(client, next.data));
   }
 
-  if (snapshot(client, data).players.length !== practicePlayers.length) return failure("Finish the draw before saving the replay.", 409);
+  if (snapshot(client, data).players.length !== data.entrant_count) return failure("Finish the draw before saving the replay.", 409);
 
   if (data.replay_path) return failure("This replay has already been published.", 409);
   const storage = client.storage.from(practiceReplayBucket);

@@ -3,6 +3,14 @@ export const practicePlayers = [
   "Casey Reed", "Morgan Ellis", "Taylor Lane", "Charlie Moss",
 ] as const;
 
+export const largePracticePlayers = [
+  ...practicePlayers,
+  "Jordan Blake", "Drew Spencer", "Robin Chase", "Kendall Hayes", "Ellis Carter",
+  "Frankie Quinn", "Jules Reed", "Avery Stone", "Harper Cole", "Parker Wells",
+  "Sasha Lane", "Cameron Shaw", "Devon Rivers", "Jess Rowan", "Reese Palmer",
+] as const;
+export const practiceReplayLimitMb = 20;
+
 export const practiceDrawPath = "/practice-draw/lee-ford";
 export const practiceReplayBucket = "practice-draw-replays";
 export const officialDrawPath = "/official-draw";
@@ -27,10 +35,12 @@ type PracticeDrawRow = {
   id: string;
   reveals: { seat: number; revealAt: string; startedAt?: string }[];
   replay_path: string | null;
+  entrant_count?: number;
 };
 
 export function practiceSnapshot(row: PracticeDrawRow, now: number, videoUrl: string | null): PracticeBroadcast {
-  return drawSnapshot(row, now, videoUrl, practicePlayers);
+  const pool = row.entrant_count === largePracticePlayers.length ? [...largePracticePlayers] : [...practicePlayers];
+  return { ...drawSnapshot(row, now, videoUrl, pool), pool };
 }
 
 export function drawSnapshot(row: Omit<PracticeDrawRow, "replay_path">, now: number, videoUrl: string | null, pool: readonly string[]): PracticeBroadcast {
