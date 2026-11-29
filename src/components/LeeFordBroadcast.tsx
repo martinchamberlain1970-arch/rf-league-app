@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import useAdminStatus from "@/components/useAdminStatus";
 import { isSuperRole } from "@/lib/app-roles";
-import { practiceDrawApi, practiceDrawPath, practicePlayers, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
+import { practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
 import { paintPracticeStage, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
@@ -196,9 +196,7 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
           const value = await response.json();
           if (!response.ok) throw new Error(value.error ?? "Waiting to reconnect.");
           if (!disposed && changedAt.current === generation) accept(value);
-          const beforeReveal = value.revealAt === null ? null : value.revealAt - value.serverNow;
-          delay = beforeReveal !== null ? Math.max(250, Math.min(1_100, beforeReveal + 80))
-            : value.videoUrl ? (sessionId ? 0 : 15_000) : value.players.length === 0 ? 1_800 : 2_000;
+          delay = practicePollDelay(value, Boolean(sessionId));
         }
       } catch (error) {
         if (!disposed) setIssue(error instanceof Error ? error.message : "Waiting to reconnect.");
@@ -229,7 +227,9 @@ export default function LeeFordBroadcast({ host = false, sessionId }: { host?: b
     const snapshotAt = performance.now();
     const serverNow = broadcast?.serverNow ?? 0;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const render = () => paintPracticeStage(context, players, revealAt === null ? null : revealAt - serverNow - (performance.now() - snapshotAt), motion.matches);
+    const render = () => paintPracticeStage(context, players,
+      revealAt === null ? null : revealAt - serverNow - (performance.now() - snapshotAt),
+      motion.matches, broadcast?.rollDurationMs ?? undefined);
     render();
     if (!host && (revealAt === null || motion.matches)) return;
     const timer = setInterval(render, revealAt !== null && !motion.matches ? 34 : 200);

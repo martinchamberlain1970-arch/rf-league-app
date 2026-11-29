@@ -5,13 +5,13 @@ export const stageHeight = 760;
 
 const reelSpacing = 70;
 const reelCenter = 294;
-const animationDuration = 2_800;
 
 export function paintPracticeStage(
   context: CanvasRenderingContext2D,
   players: readonly string[],
   untilReveal: number | null,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  animationDuration = 8_000
 ) {
   const rolling = untilReveal !== null;
   const remaining = practicePlayers.filter((player) => !players.includes(player));
@@ -50,7 +50,7 @@ export function paintPracticeStage(
 
   if (rolling && remaining.length && !reducedMotion) {
     const time = Math.min(1, Math.max(0, (animationDuration - untilReveal) / animationDuration));
-    const offset = (1 - (1 - time) ** 2) * 13;
+    const offset = (1 - (1 - time) ** 2) * Math.round(animationDuration / 215);
     const base = Math.floor(offset);
     for (let delta = -2; delta <= 2; delta++) {
       const item = (base + delta + remaining.length * 2) % remaining.length;
