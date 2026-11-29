@@ -14,7 +14,7 @@ function load(path, dependencies = {}) {
 
 const knockout = load("src/lib/knockout-draw.ts");
 const practice = load("src/lib/lee-ford-practice.ts");
-const { reelCenter, paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelTipReturn, reelTipsForward, stagePairings } = load(
+const { reelCenter, paintPracticeStage, practiceReelOffset, practiceReelLanding, practiceReelBrakingOffset, practiceReelTipReturn, reelTipsForward, stagePairings, practiceRevealCaption } = load(
   "src/lib/lee-ford-stage.ts", { "./lee-ford-practice": practice, "./knockout-draw": knockout },
 );
 
@@ -117,4 +117,24 @@ test("large and archived practice draws keep separate entrant pools and byes", (
   assert.equal(large.players.at(-1), practice.largePracticePlayers.at(-1));
   assert.equal(knockout.knockoutSize(large.pool.length).byes, 9);
   assert.equal(knockout.knockoutOpeningRound(large.players).length, 16);
+});
+
+test("practice calls out all byes, then the true bracket match number and side of each reveal", () => {
+  const players = practice.largePracticePlayers;
+  const pairs = stagePairings(players, players.length);
+  const labels = players.map((_, index) => practiceRevealCaption(pairs, index + 1));
+  assert.equal(labels[0].phase, "Bye 1 of 9");
+  assert.equal(labels[8].phase, "Bye 9 of 9");
+  assert.equal(labels[8].slot, null);
+  const played = pairs.map((pair, index) => ({ ...pair, number: index + 1 })).filter(({ away }) => away !== null);
+  played.forEach(({ number }, index) => {
+    const home = labels[9 + 2 * index];
+    const away = labels[10 + 2 * index];
+    assert.equal(home.phase, `Opening matches · ${index + 1} of 7`);
+    assert.equal(away.phase, home.phase);
+    assert.equal(home.slot, `Match ${number} · Home`);
+    assert.equal(away.slot, `Match ${number} · Away`);
+  });
+  const noByes = stagePairings(practice.practicePlayers, 8);
+  assert.equal(practiceRevealCaption(noByes, 1).slot, "Match 1 · Home");
 });

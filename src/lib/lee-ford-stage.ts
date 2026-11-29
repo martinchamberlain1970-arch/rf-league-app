@@ -114,6 +114,18 @@ function paintSnookerTable(context: CanvasRenderingContext2D) {
   ball(846, 406, "#454850");
 }
 
+export function practiceRevealCaption(pairs: ReturnType<typeof stagePairings>, position: number) {
+  const byes = pairs.filter(({ otherIndex }) => otherIndex === null).length;
+  if (position <= byes) {
+    return { phase: `Bye ${position} of ${byes}`, slot: null };
+  }
+
+  const bracketIndex = pairs.findIndex(({ index, otherIndex }) => index === position - 1 || otherIndex === position - 1);
+  const side = pairs[bracketIndex].index === position - 1 ? "Home" : "Away";
+  const played = Math.ceil((position - byes) / 2);
+  return { phase: `Opening matches · ${played} of ${pairs.length - byes}`, slot: `Match ${bracketIndex + 1} · ${side}` };
+}
+
 export function paintPracticeStage(
   context: CanvasRenderingContext2D,
   players: readonly string[],
@@ -129,6 +141,8 @@ export function paintPracticeStage(
   const ready = !rolling && players.length === 0;
   const complete = !rolling && !ready && players.length === pool.length;
   const position = Math.min(players.length + (rolling || ready ? 1 : 0), pool.length);
+  const pairs = stagePairings(players, pool.length);
+  const caption = !title && pairs.length ? practiceRevealCaption(pairs, position) : null;
   const background = context.createRadialGradient(480, 244, 32, 480, 244, 620);
   background.addColorStop(0, "#175245");
   background.addColorStop(1, "#0c1721");
@@ -147,7 +161,9 @@ export function paintPracticeStage(
   text(title ? "RACK & FRAME  /  OFFICIAL DRAW" : "RACK & FRAME  /  PRACTICE DRAW", 480, 46, "700 22px", "#93ddbf");
   text(title ?? "Lee Ford Singles", 480, 98, "800 56px", "#faf5e8");
   const { byes } = knockoutSize(pool.length);
-  if (pool.length) {
+  if (caption) {
+    text(caption.phase.toUpperCase(), 480, 151, "750 26px", "#93ddbf");
+  } else if (pool.length) {
     text(`${position <= byes ? "BYE SLOT  /  " : ""}ENTRY ${position} OF ${pool.length}`, 480, 151, "700 22px", "#93ddbf");
   }
 
@@ -177,28 +193,35 @@ export function paintPracticeStage(
   }
   context.restore();
 
+  if (caption && !ready) {
+    text((caption.slot ?? (rolling ? "DRAWING BYES" : "THROUGH TO THE NEXT ROUND")).toUpperCase(),
+      480, 354, "800 27px", "#fff0cb", 430);
+  }
   if (complete) {
     text("DRAW COMPLETE", 480, 541, "800 32px", "#fff0cb");
     text(`${players.length} ENTRIES DRAWN`, 480, 582, "700 19px", "#93ddbf");
-  } else {
+  } else if (!caption || ready) {
     text(rolling ? "DRAWING PLAYER" : ready ? "WAITING FOR THE HOST" : "PLAYER DRAWN",
       480, 563, "700 21px", "#93ddbf");
   }
 
-  const pairs = stagePairings(players, pool.length);
-  const current = pairs.findIndex(({ index, otherIndex }) => index === position - 1 || otherIndex === position - 1);
-  const first = Math.min(Math.max(0, current - 1), Math.max(0, pairs.length - 4));
-  if (pairs.length > 4) {
-    text(`MATCHES ${first + 1}–${first + 4} OF ${pairs.length}`, 480, 655, "700 15px", "#afe3be");
+  const byesPhase = caption !== null && caption.slot === null;
+  const cards = pairs.map((pair, index) => ({ ...pair, number: index + 1 }))
+    .filter(({ otherIndex }) => !caption || complete || (otherIndex === null) === byesPhase);
+  const current = cards.findIndex(({ index, otherIndex }) => index === position - 1 || otherIndex === position - 1);
+  const first = Math.min(Math.max(0, current - 1), Math.max(0, cards.length - 4));
+  if (cards.length > 4) {
+    const label = !caption || complete ? "MATCHES" : byesPhase ? "BYES" : "PLAYED MATCHES";
+    text(`${label} ${first + 1}–${first + 4} OF ${cards.length}`, 480, 655, "700 15px", "#afe3be");
   }
-  pairs.slice(first, first + 4).forEach(({ home, away }, index) => {
+  cards.slice(first, first + 4).forEach(({ home, away, number }, index) => {
     const x = 18 + (index % 2) * 468;
     const y = 670 + Math.floor(index / 2) * 43;
     context.fillStyle = "#122a25";
     context.beginPath();
     context.roundRect(x, y, 456, 40, 7);
     context.fill();
-    text(`MATCH ${first + index + 1}`, x + 53, y + 20, "700 15px", "#afe3be");
+    text(byesPhase && !complete ? `BYE ${first + index + 1}` : `MATCH ${number}`, x + 53, y + 20, "700 15px", "#afe3be");
     text(home ?? "—", x + 177, y + 20, "680 19px", "#faf5e8", 135);
     text(away === null ? "" : "vs", x + 256, y + 20, "500 16px", "#a7c1b7");
     text(away === null ? "Bye" : away ?? "—", x + 355, y + 20, "680 19px", "#faf5e8", 166);

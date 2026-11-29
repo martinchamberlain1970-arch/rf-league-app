@@ -8,7 +8,7 @@ import useAdminStatus from "@/components/useAdminStatus";
 import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
 import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, practiceRevealCaption, stagePairings, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
@@ -345,6 +345,8 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const heading = competitionId ? broadcast?.title ?? "Official competition draw" : "Lee Ford Singles";
   const current = players.at(-1);
   const position = Math.min(players.length + (awaitingReveal || !current ? 1 : 0), total);
+  const caption = !competitionId && total > 1 ? practiceRevealCaption(stagePairings(players, total), position) : null;
+  const revealLabel = caption ? [caption.phase, caption.slot].filter(Boolean).join(" · ") : total ? `Entry ${position} of ${total}` : null;
   const state = complete && !rolling ? "Draw complete" : rolling || players.length || broadcast?.started ? (competitionId ? "Live draw" : "Live rehearsal") : "Waiting for the host";
 
   const activeView = view && view.id === broadcast?.id ? view.mode : "stage";
@@ -397,7 +399,9 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           <section hidden={showResults || showReplay} className={styles.stage} aria-label="Draw stage">
             <canvas ref={stage} width={stageWidth} height={stageHeight} aria-hidden="true" />
             <p className="sr-only" aria-live="polite" aria-atomic="true">
-              {total ? `Entry ${position} of ${total} · ` : ""}{rolling ? "Drawing player…" : complete ? `Draw complete · Last drawn ${current}` : current ?? "Ready for the draw"}
+              {revealLabel ? `${revealLabel} · ` : ""}
+              {rolling ? "Drawing player…" : complete ? `Draw complete · Last drawn ${current}` : current ?? "Ready for the draw"}
+              {caption && !caption.slot && current && !rolling ? " · Through to the next round" : ""}
             </p>
           </section>
         </div>
