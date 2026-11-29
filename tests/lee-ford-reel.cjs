@@ -181,3 +181,22 @@ test("official and rehearsal stages paint the same reveal labels", () => {
     }
   }
 });
+
+test("doubles and triples fill the reel as separate name lines during and after a reveal", () => {
+  for (const members of [["Alex Mercer", "Jamie Vale"], ["Alex Mercer", "Jamie Vale", "Morgan Ellis"]]) {
+    const label = members.join(" / ");
+    const pool = [label, "Other side"];
+    const lines = [];
+    const canvas = new Proxy({
+      createRadialGradient() { return { addColorStop() {} }; },
+      createLinearGradient() { return { addColorStop() {} }; },
+      fillText(name, x, y) { if (x === 480 && y > 202 && y < 324 && members.includes(name)) lines.push([name, y]); },
+    }, { get: (object, key) => object[key] ?? (() => {}) });
+    paintPracticeStage(canvas, [], 0, false, undefined, pool, "Fictional cup");
+    const rolling = lines.splice(0);
+    paintPracticeStage(canvas, [label], 0, false, [], pool, "Fictional cup");
+    assert.deepEqual(lines, rolling);
+    assert.deepEqual(lines.map(([name]) => name), members);
+    assert.equal(new Set(lines.map(([, y]) => y)).size, members.length);
+  }
+});

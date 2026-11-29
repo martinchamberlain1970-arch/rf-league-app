@@ -4,7 +4,8 @@ import { practicePlayers } from "./lee-ford-practice";
 export const stageWidth = 960;
 export const stageHeight = 760;
 
-const reelSpacing = 49;
+const singleReelSpacing = 49;
+const entrantSeparator = " / ";
 export const reelCenter = 263;
 
 const reelSpeed = 0.0055;
@@ -158,6 +159,9 @@ export function paintPracticeStage(
   const rolling = offset !== null && !settledFromPlayers;
   const remaining = pool.filter((player) => !(settledFromPlayers ?? players).includes(player));
   const latest = players.at(-1);
+  const groupSize = pool.reduce((size, entrant) => Math.max(size, entrant.split(entrantSeparator).length), 1);
+  const reelSpacing = groupSize > 1 ? 64 + (groupSize - 1) * 16 : singleReelSpacing;
+  const highlightHeight = groupSize > 1 ? Math.min(112, 64 + (groupSize - 1) * 16) : 56;
   const ready = !rolling && players.length === 0;
   const complete = !rolling && !ready && players.length === pool.length;
   const endCard = complete && !holdFinalName;
@@ -181,6 +185,20 @@ export function paintPracticeStage(
     context.fillText(label, x, y, width);
   };
 
+  const entrantText = (label: string, y: number, focus: number, resting = false) => {
+    const members = label.split(entrantSeparator);
+    const color = focus > 0.48 ? "#fff0cb" : "#96b1aa";
+    if (members.length === 1) {
+      text(label, 480, y, resting ? "780 52px" : `750 ${45 + 7 * focus}px`, color, 716);
+      return;
+    }
+    const lineHeight = members.length === 2 ? 32 : 28;
+    const font = (members.length === 2 ? 35 : 32) * (0.88 + 0.12 * focus);
+    members.forEach((name, index) => {
+      text(name, 480, y + (index - (members.length - 1) / 2) * lineHeight, `750 ${font}px`, color, 716);
+    });
+  };
+
   text(title ? "RACK & FRAME  /  OFFICIAL DRAW" : "RACK & FRAME  /  PRACTICE DRAW", 480, 46, "700 22px", "#93ddbf");
   text(title ?? "Lee Ford Singles", 480, 98, "800 56px", "#faf5e8");
   if (caption && !endCard) {
@@ -194,7 +212,7 @@ export function paintPracticeStage(
   context.fillStyle = "#0e272b";
   context.fillRect(105, 202, 750, 122);
   context.fillStyle = "#1e483e";
-  context.fillRect(105, reelCenter - 28, 750, 56);
+  context.fillRect(105, reelCenter - highlightHeight / 2, 750, highlightHeight);
   if (highlightName) {
     context.save();
     context.translate(480, reelCenter);
@@ -211,7 +229,7 @@ export function paintPracticeStage(
   }
   context.strokeStyle = highlightName ? "#ffd387" : "#b79556";
   context.lineWidth = highlightName ? 3 : 2;
-  context.strokeRect(107, reelCenter - 28, 746, 56);
+  context.strokeRect(107, reelCenter - highlightHeight / 2, 746, highlightHeight);
   if (highlightName) context.shadowBlur = 9;
 
   if (endCard) {
@@ -222,11 +240,10 @@ export function paintPracticeStage(
       const item = (base + delta + remaining.length * 2) % remaining.length;
       const shift = delta - (offset - base);
       const focus = Math.max(0, 1 - Math.abs(shift));
-      const fontSize = 45 + 7 * focus;
-      text(remaining[item], 480, reelCenter + shift * reelSpacing, `750 ${fontSize}px`, focus > 0.48 ? "#fff0cb" : "#96b1aa", 716);
+      entrantText(remaining[item], reelCenter + shift * reelSpacing, focus);
     }
   } else {
-    text(rolling ? "Drawing player…" : latest ?? "Ready for the draw", 480, reelCenter, "780 52px", "#fff0cb", 716);
+    entrantText(rolling ? "Drawing player…" : latest ?? "Ready for the draw", reelCenter, 1, true);
   }
   context.restore();
 
@@ -250,6 +267,16 @@ export function paintPracticeStage(
     const label = !caption || complete ? "MATCHES" : byesPhase ? "BYES" : "PLAYED MATCHES";
     text(`${label} ${first + 1}–${first + 4} OF ${cards.length}`, 480, 655, "700 15px", "#afe3be");
   }
+  const cardEntrantText = (label: string, x: number, y: number, width: number) => {
+    const members = label.split(entrantSeparator);
+    if (members.length === 1) {
+      text(label, x, y, "680 19px", "#faf5e8", width);
+      return;
+    }
+    members.forEach((name, index) => {
+      text(name, x, y + (index - (members.length - 1) / 2) * 11, "680 12px", "#faf5e8", width);
+    });
+  };
   cards.slice(first, first + 4).forEach(({ home, away, number }, index) => {
     const x = 18 + (index % 2) * 468;
     const y = 670 + Math.floor(index / 2) * 43;
@@ -258,8 +285,8 @@ export function paintPracticeStage(
     context.roundRect(x, y, 456, 40, 7);
     context.fill();
     text(byesPhase && !complete ? `BYE ${first + index + 1}` : `MATCH ${number}`, x + 53, y + 20, "700 15px", "#afe3be");
-    text(home ?? "—", x + 177, y + 20, "680 19px", "#faf5e8", 135);
+    cardEntrantText(home ?? "—", x + 177, y + 20, 135);
     text(away === null ? "" : "vs", x + 256, y + 20, "500 16px", "#a7c1b7");
-    text(away === null ? "Bye" : away ?? "—", x + 355, y + 20, "680 19px", "#faf5e8", 166);
+    cardEntrantText(away === null ? "Bye" : away ?? "—", x + 355, y + 20, 166);
   });
 }
