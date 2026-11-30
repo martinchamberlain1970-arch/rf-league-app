@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { connection } from "next/server";
+import { competitionFixturesPath } from "@/lib/knockout-fixtures";
 import { competitionDeadlineLabel, competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
 import { knockoutBestOf, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
 import { competitionEntryFormat, entrantsRequired, isHamiltonCompetitionName, isMickWhiteCompetitionName, specialCompetitionScoring } from "@/lib/public-competition-entry";
@@ -87,6 +88,7 @@ export default async function CompetitionEntriesOverview() {
           </p>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
             {total !== undefined && competitions?.length ? <strong>{total} {total === 1 ? "entry" : "entries"} received</strong> : null}
+            <Link href={competitionFixturesPath} className="font-semibold text-teal-200 underline underline-offset-4">Competition fixtures</Link>
             {anyOpen ? <Link href="/competition-entry" className="font-semibold text-teal-200 underline underline-offset-4">Captains’ entry form</Link> : null}
           </div>
         </header>

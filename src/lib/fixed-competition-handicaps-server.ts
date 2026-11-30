@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
-import { calculateSnookerHandicapStarts } from "@/lib/snooker-handicap";
+import { fixedCompetitionStarts, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 
 export type HandicapCompetitionMatch = {
   competition_id: string;
@@ -28,16 +27,10 @@ export async function fixedHandicapsForMatch(client: SupabaseClient, match: Hand
   if (!ids.every((id) => handicap.has(id))) {
     return { ready: false as const, reason: "A player is missing a fixed handicap. Contact the league secretary before playing." };
   }
-  const homeHandicap = ids.slice(0, home.length).reduce((sum, id) => sum + handicap.get(id)!, 0) / home.length;
-  const awayHandicap = ids.slice(home.length).reduce((sum, id) => sum + handicap.get(id)!, 0) / away.length;
-  const starts = calculateSnookerHandicapStarts(homeHandicap, awayHandicap, null);
   return {
     ready: true as const,
     lockedAt: lock.data as string,
-    homeHandicap,
-    awayHandicap,
-    homeStart: starts.team1,
-    awayStart: starts.team2,
+    ...fixedCompetitionStarts(ids.slice(0, home.length).map((id) => handicap.get(id)!), ids.slice(home.length).map((id) => handicap.get(id)!)),
     players: ids.map((id) => ({ id, handicap: handicap.get(id)! })),
   };
 }

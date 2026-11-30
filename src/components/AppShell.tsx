@@ -115,6 +115,7 @@ const alwaysBarePrefixes = [
   "/entry-pack",
   "/competition-entry",
   "/competition-scorecard",
+  "/competition-fixtures",
   "/practice-draw/",
   "/official-draw/",
   "/league-invoice",

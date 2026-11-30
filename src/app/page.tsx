@@ -341,6 +341,7 @@ export default function HomePage() {
   ];
   const personalActions: DashboardAction[] = [
     { href: "/display/league-table", title: "League tables" },
+    { href: "/events#my-competition-fixtures", title: "My competition fixtures" },
     { href: "/competition-entry/overview", title: "Competition entries and draw formats" },
     ...(hasCaptainRole ? [{ href: "/reschedule-fixture", title: "Fixture date requests", count: outstandingFixtureCount }] : []),
     { href: "/notifications", title: "Notifications" },

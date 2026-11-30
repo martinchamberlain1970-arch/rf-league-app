@@ -6,6 +6,7 @@ import { rankLeagueStandings } from "@/lib/league-standings";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import MyCompetitionFixtures from "@/components/MyCompetitionFixtures";
 import RequireAuth from "@/components/RequireAuth";
 import { supabase } from "@/lib/supabase";
 import useAdminStatus from "@/components/useAdminStatus";
@@ -134,15 +135,6 @@ type LeagueTeam = {
   id: string;
   name: string;
 };
-type UserCompetitionMatch = {
-  matchId: string;
-  competitionName: string;
-  status: "pending" | "in_progress" | "complete" | "bye";
-  roundNo: number | null;
-  matchNo: number | null;
-  opponentLabel: string;
-};
-
 type LeagueFixtureSummary = {
   key: string;
   label: string;
@@ -216,7 +208,6 @@ function EventsPageContent() {
   const [seasonPlayers, setSeasonPlayers] = useState<LeaguePlayer[]>([]);
   const [ratingReceipts, setRatingReceipts] = useState<RatingReceipt[]>([]);
   const [teamById, setTeamById] = useState<Map<string, string>>(new Map());
-  const [userCompetitionMatches, setUserCompetitionMatches] = useState<UserCompetitionMatch[]>([]);
   const [predictionFixture, setPredictionFixture] = useState<LeagueFixture | null>(null);
   const [predictionStyle, setPredictionStyle] = useState<PredictionStyle>("balanced");
   const [reportFixture, setReportFixture] = useState<LeagueFixture | null>(null);
@@ -446,93 +437,6 @@ function EventsPageContent() {
         setSeasonFrames(seasonFrames);
         setSeasonPlayers((playersResAll.data ?? []) as LeaguePlayer[]);
         setRatingReceipts((receiptResAll.data ?? []) as RatingReceipt[]);
-
-        const compMatchRes = await client
-          .from("matches")
-          .select(
-            "id,competition_id,status,round_no,match_no,player1_id,player2_id,team1_player1_id,team1_player2_id,team2_player1_id,team2_player2_id"
-          )
-          .eq("is_archived", false)
-          .not("competition_id", "is", null)
-          .or(
-            [
-              `player1_id.eq.${linkedPlayerId}`,
-              `player2_id.eq.${linkedPlayerId}`,
-              `team1_player1_id.eq.${linkedPlayerId}`,
-              `team1_player2_id.eq.${linkedPlayerId}`,
-              `team2_player1_id.eq.${linkedPlayerId}`,
-              `team2_player2_id.eq.${linkedPlayerId}`,
-            ].join(",")
-          )
-          .order("created_at", { ascending: false })
-          .limit(30);
-        if (!compMatchRes.error) {
-          const matchRows = (compMatchRes.data ?? []) as Array<{
-            id: string;
-            competition_id: string | null;
-            status: "pending" | "in_progress" | "complete" | "bye";
-            round_no: number | null;
-            match_no: number | null;
-            player1_id: string | null;
-            player2_id: string | null;
-            team1_player1_id: string | null;
-            team1_player2_id: string | null;
-            team2_player1_id: string | null;
-            team2_player2_id: string | null;
-          }>;
-          const compIds = Array.from(new Set(matchRows.map((m) => m.competition_id).filter(Boolean))) as string[];
-          const allPlayerIds = Array.from(
-            new Set(
-              matchRows.flatMap((m) =>
-                [
-                  m.player1_id,
-                  m.player2_id,
-                  m.team1_player1_id,
-                  m.team1_player2_id,
-                  m.team2_player1_id,
-                  m.team2_player2_id,
-                ].filter(Boolean)
-              )
-            )
-          ) as string[];
-          const [compRes, playersRes] = await Promise.all([
-            compIds.length ? client.from("competitions").select("id,name,is_archived,is_completed").in("id", compIds) : Promise.resolve({ data: [] as Array<{ id: string; name: string; is_archived: boolean | null; is_completed: boolean | null }> }),
-            allPlayerIds.length ? client.from("players").select("id,full_name,display_name").in("id", allPlayerIds) : Promise.resolve({ data: [] as Array<{ id: string; full_name: string | null; display_name: string | null }> }),
-          ]);
-          const compNameById = new Map(
-            ((compRes.data ?? []) as Array<{ id: string; name: string; is_archived: boolean | null; is_completed: boolean | null }>)
-              .filter((competition) => !competition.is_archived && !competition.is_completed)
-              .map((competition) => [competition.id, competition.name])
-          );
-          const playerNameById = new Map(
-            ((playersRes.data ?? []) as Array<{ id: string; full_name: string | null; display_name: string | null }>).map((p) => [
-              p.id,
-              p.full_name?.trim() || p.display_name || "Unknown",
-            ])
-          );
-          const mapped: UserCompetitionMatch[] = matchRows
-            .filter((m) => Boolean(m.competition_id) && compNameById.has(m.competition_id ?? ""))
-            .map((m) => {
-              const ids = [
-                m.player1_id,
-                m.player2_id,
-                m.team1_player1_id,
-                m.team1_player2_id,
-                m.team2_player1_id,
-                m.team2_player2_id,
-              ].filter(Boolean) as string[];
-              const opponents = ids.filter((id) => id !== linkedPlayerId).map((id) => playerNameById.get(id) ?? "Opponent");
-              return {
-                matchId: m.id,
-                competitionName: compNameById.get(m.competition_id ?? "") ?? "Competition",
-                status: m.status,
-                roundNo: m.round_no,
-                matchNo: m.match_no,
-                opponentLabel: opponents.length ? opponents.join(" / ") : "Opponent TBC",
-              };
-            });
-          setUserCompetitionMatches(mapped);
-        }
       };
 
       if (leagueViewRequested || !admin.canManageLeague) {
@@ -1570,9 +1474,9 @@ function EventsPageContent() {
       <div className="mx-auto max-w-5xl space-y-3 sm:space-y-4">
         <RequireAuth>
           <ScreenHeader
-            title={leagueMode ? "League Match Centre" : "Competition Match Centre"}
-            eyebrow={leagueMode ? "League" : "Competitions"}
-            subtitle={leagueMode ? "Live team fixtures, results and match reports." : "View open, completed, and archived competitions."}
+            title={leagueViewRequested ? "League Match Centre" : "Competition Match Centre"}
+            eyebrow={leagueViewRequested ? "League" : "Competitions"}
+            subtitle={leagueViewRequested ? "Live team fixtures, results and match reports." : "Find your competition fixtures and match details."}
           />
 
           <div className="flex items-center gap-2">
@@ -1582,6 +1486,8 @@ function EventsPageContent() {
               </Link>
             ) : null}
           </div>
+
+          {admin.userId ? <MyCompetitionFixtures key={admin.userId} userId={admin.userId} /> : null}
 
           {!leagueMode ? (
             <section className={cardBaseClass}>
@@ -2007,41 +1913,6 @@ function EventsPageContent() {
                     </div>
                     <p className="mt-2 text-xs text-slate-700">{weeklyRoundup.star}</p>
                   </>
-                )}
-              </article>
-              <article className={cardBaseClass}>
-                <h2 className="text-lg font-semibold text-slate-900">Knockout Competitions</h2>
-                {userCompetitionMatches.length === 0 ? (
-                  <p className="mt-1 text-sm text-slate-600">
-                    No competition matches assigned yet.
-                  </p>
-                ) : (
-                  <div className="mt-2 space-y-2">
-                    {userCompetitionMatches.slice(0, 5).map((m) => (
-                      <div key={m.matchId} className="rounded-lg border border-slate-200 bg-slate-50 p-2">
-                        <p className="text-sm font-semibold text-slate-900">{m.competitionName}</p>
-                        <p className="text-xs text-slate-600">
-                          Round {m.roundNo ?? 1} · Match {m.matchNo ?? 1} · vs {m.opponentLabel}
-                        </p>
-                        <div className="mt-1 flex items-center justify-between">
-                          <span
-                            className={`rounded-full border px-2 py-0.5 text-[11px] ${
-                              m.status === "complete"
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                                : m.status === "in_progress"
-                                  ? "border-sky-200 bg-sky-50 text-sky-800"
-                                  : "border-amber-200 bg-amber-50 text-amber-800"
-                            }`}
-                          >
-                            {m.status === "pending" ? "assigned" : m.status}
-                          </span>
-                          <Link href={`/matches/${m.matchId}`} className="text-xs font-medium text-teal-700 underline">
-                            Open match
-                          </Link>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
                 )}
               </article>
             </section>
