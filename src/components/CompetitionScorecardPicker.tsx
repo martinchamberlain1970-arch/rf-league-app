@@ -74,6 +74,7 @@ export default function CompetitionScorecardPicker() {
           <p className="text-sm font-semibold text-teal-200">Rack &amp; Frame</p>
           <h1 className="mt-1 text-2xl font-bold">Submit a competition result</h1>
           <p className="mt-1 text-sm text-slate-200">The winner, or one player from the winning side, submits the result for league officer approval.</p>
+          <p className="mt-2 text-sm text-slate-200">Scoring as you play? Keep the scorecard open. If you close it, reopen the same fixture on this device to recover your draft.</p>
         </header>
         <form onSubmit={openScorecard} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
           <label className="block text-sm font-semibold">

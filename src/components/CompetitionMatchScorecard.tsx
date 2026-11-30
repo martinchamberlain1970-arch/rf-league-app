@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import ScorecardDraftNotice from "@/components/ScorecardDraftNotice";
+import useScorecardDraft from "@/components/useScorecardDraft";
 import ScreenHeader from "@/components/ScreenHeader";
 import MessageModal from "@/components/MessageModal";
 import InfoModal from "@/components/InfoModal";
@@ -51,6 +53,38 @@ const isAlberyCompetitionName = (name: string) =>
 
 const named = (p?: PlayerRow | null) => (p ? (p.full_name?.trim() ? p.full_name : p.display_name) : "TBC");
 
+const scorecardDefaults = {
+  hodgeBlackWinners: [null, null, null] as Array<HodgeSide | null>,
+  winnerSide: "home" as "home" | "away",
+  homeScore: "0",
+  awayScore: "0",
+  frameScores: [] as Array<{ home: string; away: string }>,
+  alberyHomeP1: "",
+  alberyHomeP2: "",
+  alberyHomeP3: "",
+  alberyAwayP1: "",
+  alberyAwayP2: "",
+  alberyAwayP3: "",
+  leg1Home: "0",
+  leg1Away: "0",
+  leg2Home: "0",
+  leg2Away: "0",
+  leg3Home: "0",
+  leg3Away: "0",
+  breakEntries: [{ playerKey: "", value: "" }, { playerKey: "", value: "" }],
+};
+
+function openCompetitionDraft(match: MatchRow, slots: number, scope: string, sides?: { home: string[]; away: string[] }) {
+  const entrants = sides
+    ? [...sides.home, "|", ...sides.away]
+    : [match.player1_id, match.team1_player1_id, match.team1_player2_id, "|",
+       match.player2_id, match.team2_player1_id, match.team2_player2_id];
+  return {
+    key: `competition:${scope}:${match.id}:${slots}:${entrants.join(",")}`,
+    initial: { ...scorecardDefaults, frameScores: Array.from({ length: slots }, () => ({ home: "", away: "" })) },
+  };
+}
+
 export default function CompetitionMatchScorecard({
   requestedMatchId = "", guest = false, guestToken = "", admin,
 }: { requestedMatchId?: string; guest?: boolean; guestToken?: string; admin: AdminState }) {
@@ -69,28 +103,13 @@ export default function CompetitionMatchScorecard({
   const [info, setInfo] = useState<{ title: string; description: string } | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const [hodgeBlackWinners, setHodgeBlackWinners] = useState<Array<HodgeSide | null>>([null, null, null]);
-  const [winnerSide, setWinnerSide] = useState<"home" | "away">("home");
-  const [homeScore, setHomeScore] = useState("0");
-  const [awayScore, setAwayScore] = useState("0");
-  const [frameScores, setFrameScores] = useState<Array<{ home: string; away: string }>>([]);
+  const { value, status: draftStatus, openDraft, updateDraft, clearDraft } = useScorecardDraft(scorecardDefaults);
+  const { hodgeBlackWinners, winnerSide, homeScore, awayScore, frameScores, alberyHomeP1, alberyHomeP2, alberyHomeP3, alberyAwayP1, alberyAwayP2, alberyAwayP3, leg1Home, leg1Away, leg2Home, leg2Away, leg3Home, leg3Away, breakEntries } = value;
 
-  const [alberyHomeP1, setAlberyHomeP1] = useState("");
-  const [alberyHomeP2, setAlberyHomeP2] = useState("");
-  const [alberyHomeP3, setAlberyHomeP3] = useState("");
-  const [alberyAwayP1, setAlberyAwayP1] = useState("");
-  const [alberyAwayP2, setAlberyAwayP2] = useState("");
-  const [alberyAwayP3, setAlberyAwayP3] = useState("");
-  const [leg1Home, setLeg1Home] = useState("0");
-  const [leg1Away, setLeg1Away] = useState("0");
-  const [leg2Home, setLeg2Home] = useState("0");
-  const [leg2Away, setLeg2Away] = useState("0");
-  const [leg3Home, setLeg3Home] = useState("0");
-  const [leg3Away, setLeg3Away] = useState("0");
-  const [breakEntries, setBreakEntries] = useState<Array<{ playerKey: string; value: string }>>([
-    { playerKey: "", value: "" },
-    { playerKey: "", value: "" },
-  ]);
+  function setDraftField<K extends keyof typeof scorecardDefaults>(field: K, next: typeof scorecardDefaults[K] |
+    ((previous: typeof scorecardDefaults[K]) => typeof scorecardDefaults[K])) {
+    updateDraft((previous) => ({ ...previous, [field]: typeof next === "function" ? next(previous[field]) : next }));
+  }
 
   useEffect(() => {
     if (!guest) return;
@@ -113,7 +132,8 @@ export default function CompetitionMatchScorecard({
         setCompetition(competitionRow);
         setPlayers(data.players ?? []);
         setScorecardSides(data.sides ?? null);
-        setFrameScores(Array.from({ length: slots }, () => ({ home: "", away: "" })));
+        const draft = openCompetitionDraft(matchRow, slots, "public", data.sides);
+        openDraft(draft.key, draft.initial);
         if (data.handicap) setFixedHandicap({ matchId: matchRow.id, data: data.handicap });
         setGuestAccess({ token: guestToken });
       } catch (error) {
@@ -124,7 +144,7 @@ export default function CompetitionMatchScorecard({
     };
     void load();
     return () => controller.abort();
-  }, [guest, guestToken, requestedMatchId]);
+  }, [guest, guestToken, requestedMatchId, openDraft]);
 
   useEffect(() => {
     if (guest) return;
@@ -150,9 +170,9 @@ export default function CompetitionMatchScorecard({
         setMessage(mRes.error?.message ?? "Failed to load match.");
         return;
       }
-      setMatch(mRes.data as MatchRow);
-      const bo = Math.max(1, Number((mRes.data as MatchRow).best_of || 1));
-      setFrameScores(Array.from({ length: bo }, () => ({ home: "", away: "" })));
+      const matchRow = mRes.data as MatchRow;
+      let slots = Math.max(1, Number(matchRow.best_of || 1));
+      let sides: { home: string[]; away: string[] } | undefined;
       setPlayers((pRes.data ?? []) as PlayerRow[]);
 
       if (mRes.data.competition_id) {
@@ -160,17 +180,22 @@ export default function CompetitionMatchScorecard({
         if (!active) return;
         if (cRes.data) {
           setCompetition(cRes.data as CompetitionRow);
-          if (isHodgeCup(cRes.data.name)) setFrameScores(Array.from({ length: 6 }, () => ({ home: "", away: "" })));
+          if (isHodgeCup(cRes.data.name)) slots = 6;
           if (isHodgeCup(cRes.data.name) || isAlberyCompetitionName(cRes.data.name)) {
             const response = await fetch(`/api/public/competition-scorecard?matchId=${encodeURIComponent(requestedMatchId)}`, { cache: "no-store" })
               .catch(() => null);
             const data = response?.ok ? await response.json().catch(() => null) : null;
             if (!active) return;
-            setScorecardSides(data?.sides ?? null);
+            sides = data?.sides ?? undefined;
+            setScorecardSides(sides ?? null);
           }
 
         }
       }
+
+      const draft = openCompetitionDraft(matchRow, slots, admin.userId ?? "signed-out", sides);
+      openDraft(admin.userId ? draft.key : null, draft.initial);
+      setMatch(matchRow);
 
       if (admin.userId) {
         const appRes = await client.from("app_users").select("linked_player_id").eq("id", admin.userId).maybeSingle();
@@ -191,7 +216,7 @@ export default function CompetitionMatchScorecard({
     return () => {
       active = false;
     };
-  }, [requestedMatchId, admin.userId, guest]);
+  }, [requestedMatchId, admin.userId, guest, openDraft]);
 
   const usesFixedHandicap = usesFixedCompetitionHandicaps(competition?.name);
   const handicap = fixedHandicap?.matchId === matchId ? fixedHandicap.data : null;
@@ -424,6 +449,7 @@ export default function CompetitionMatchScorecard({
         setSaving(false);
         return setMessage(data?.error ?? "Failed to submit result.");
       }
+      clearDraft();
       setSaving(false);
       setInfo({
         title: "Result Submitted",
@@ -460,6 +486,7 @@ export default function CompetitionMatchScorecard({
               <p className="mt-1 text-sm text-slate-200">The winner, or one player from the winning side, submits the result for league officer approval.</p>
             </header>
           ) : <ScreenHeader title="Match Result Entry" eyebrow="Competition Match" subtitle="Submit the result for league-officer approval." />}
+          {match && canSubmit && !isLocked && latestSubmission?.status !== "pending" ? <ScorecardDraftNotice status={draftStatus} /> : null}
           <MessageModal message={message} onClose={() => setMessage(null)} />
           <InfoModal open={Boolean(info)} title={info?.title ?? ""} description={info?.description ?? ""} onClose={() => setInfo(null)} />
           <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -527,24 +554,24 @@ export default function CompetitionMatchScorecard({
                 <form className="space-y-3" onSubmit={submitAlbery}>
                   <p className="text-sm font-semibold text-slate-900">Albery Cup result (3-man team, race to 300)</p>
                   <div className="grid gap-2 sm:grid-cols-2">
-                    <input value={alberyHomeP1} onChange={(e) => setAlberyHomeP1(e.target.value)} placeholder="Home player 1 (to 100)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={alberyAwayP1} onChange={(e) => setAlberyAwayP1(e.target.value)} placeholder="Away player 1 (to 100)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={alberyHomeP2} onChange={(e) => setAlberyHomeP2(e.target.value)} placeholder="Home player 2 (to 200)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={alberyAwayP2} onChange={(e) => setAlberyAwayP2(e.target.value)} placeholder="Away player 2 (to 200)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={alberyHomeP3} onChange={(e) => setAlberyHomeP3(e.target.value)} placeholder="Home player 3 (to 300)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={alberyAwayP3} onChange={(e) => setAlberyAwayP3(e.target.value)} placeholder="Away player 3 (to 300)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={alberyHomeP1} onChange={(e) => setDraftField("alberyHomeP1", e.target.value)} placeholder="Home player 1 (to 100)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={alberyAwayP1} onChange={(e) => setDraftField("alberyAwayP1", e.target.value)} placeholder="Away player 1 (to 100)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={alberyHomeP2} onChange={(e) => setDraftField("alberyHomeP2", e.target.value)} placeholder="Home player 2 (to 200)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={alberyAwayP2} onChange={(e) => setDraftField("alberyAwayP2", e.target.value)} placeholder="Away player 2 (to 200)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={alberyHomeP3} onChange={(e) => setDraftField("alberyHomeP3", e.target.value)} placeholder="Home player 3 (to 300)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={alberyAwayP3} onChange={(e) => setDraftField("alberyAwayP3", e.target.value)} placeholder="Away player 3 (to 300)" className="rounded-xl border border-slate-300 px-3 py-2" />
                   </div>
                   <div className="grid gap-2 sm:grid-cols-3">
-                    <input value={leg1Home} onChange={(e) => setLeg1Home(e.target.value)} placeholder="Leg 1 home score (100)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={leg2Home} onChange={(e) => setLeg2Home(e.target.value)} placeholder="Leg 2 home score (200)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={leg3Home} onChange={(e) => setLeg3Home(e.target.value)} placeholder="Leg 3 home score (300)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={leg1Away} onChange={(e) => setLeg1Away(e.target.value)} placeholder="Leg 1 away score (100)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={leg2Away} onChange={(e) => setLeg2Away(e.target.value)} placeholder="Leg 2 away score (200)" className="rounded-xl border border-slate-300 px-3 py-2" />
-                    <input value={leg3Away} onChange={(e) => setLeg3Away(e.target.value)} placeholder="Leg 3 away score (300)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={leg1Home} onChange={(e) => setDraftField("leg1Home", e.target.value)} placeholder="Leg 1 home score (100)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={leg2Home} onChange={(e) => setDraftField("leg2Home", e.target.value)} placeholder="Leg 2 home score (200)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={leg3Home} onChange={(e) => setDraftField("leg3Home", e.target.value)} placeholder="Leg 3 home score (300)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={leg1Away} onChange={(e) => setDraftField("leg1Away", e.target.value)} placeholder="Leg 1 away score (100)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={leg2Away} onChange={(e) => setDraftField("leg2Away", e.target.value)} placeholder="Leg 2 away score (200)" className="rounded-xl border border-slate-300 px-3 py-2" />
+                    <input value={leg3Away} onChange={(e) => setDraftField("leg3Away", e.target.value)} placeholder="Leg 3 away score (300)" className="rounded-xl border border-slate-300 px-3 py-2" />
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <label className="text-sm text-slate-700">Winner</label>
-                    <select value={winnerSide} onChange={(e) => setWinnerSide(e.target.value as "home" | "away")} className="rounded-xl border border-slate-300 px-3 py-2">
+                    <select value={winnerSide} onChange={(e) => setDraftField("winnerSide", e.target.value as "home" | "away")} className="rounded-xl border border-slate-300 px-3 py-2">
                       <option value="home">Home team</option>
                       <option value="away">Away team</option>
                     </select>
@@ -557,7 +584,7 @@ export default function CompetitionMatchScorecard({
                           <select
                             value={row.playerKey}
                             onChange={(e) =>
-                              setBreakEntries((prev) => prev.map((r, i) => (i === idx ? { ...r, playerKey: e.target.value } : r)))
+                              setDraftField("breakEntries", (prev) => prev.map((r, i) => (i === idx ? { ...r, playerKey: e.target.value } : r)))
                             }
                             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                           >
@@ -571,14 +598,14 @@ export default function CompetitionMatchScorecard({
                           <input
                             value={row.value}
                             onChange={(e) =>
-                              setBreakEntries((prev) => prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                              setDraftField("breakEntries", (prev) => prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
                             }
                             placeholder="Break value"
                             className="rounded-xl border border-slate-300 bg-white px-3 py-2"
                           />
                           <button
                             type="button"
-                            onClick={() => setBreakEntries((prev) => prev.filter((_, i) => i !== idx))}
+                            onClick={() => setDraftField("breakEntries", (prev) => prev.filter((_, i) => i !== idx))}
                             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700"
                           >
                             Remove
@@ -588,7 +615,7 @@ export default function CompetitionMatchScorecard({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setBreakEntries((prev) => [...prev, { playerKey: "", value: "" }])}
+                      onClick={() => setDraftField("breakEntries", (prev) => [...prev, { playerKey: "", value: "" }])}
                       className="mt-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700"
                     >
                       + Add break
@@ -609,12 +636,12 @@ export default function CompetitionMatchScorecard({
                   {isHamilton ? (
                     <>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        <input value={homeScore} onChange={(e) => setHomeScore(e.target.value)} placeholder="Home points" className="rounded-xl border border-slate-300 px-3 py-2" />
-                        <input value={awayScore} onChange={(e) => setAwayScore(e.target.value)} placeholder="Away points" className="rounded-xl border border-slate-300 px-3 py-2" />
+                        <input value={homeScore} onChange={(e) => setDraftField("homeScore", e.target.value)} placeholder="Home points" className="rounded-xl border border-slate-300 px-3 py-2" />
+                        <input value={awayScore} onChange={(e) => setDraftField("awayScore", e.target.value)} placeholder="Away points" className="rounded-xl border border-slate-300 px-3 py-2" />
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
                         <label className="text-sm text-slate-700">Winner</label>
-                        <select value={winnerSide} onChange={(e) => setWinnerSide(e.target.value as "home" | "away")} className="rounded-xl border border-slate-300 px-3 py-2">
+                        <select value={winnerSide} onChange={(e) => setDraftField("winnerSide", e.target.value as "home" | "away")} className="rounded-xl border border-slate-300 px-3 py-2">
                           <option value="home">Home</option>
                           <option value="away">Away</option>
                         </select>
@@ -628,7 +655,7 @@ export default function CompetitionMatchScorecard({
                           <input
                             value={fr.home}
                             onChange={(e) =>
-                              setFrameScores((prev) => prev.map((r, i) => (i === idx ? { ...r, home: e.target.value } : r)))
+                              setDraftField("frameScores", (prev) => prev.map((r, i) => (i === idx ? { ...r, home: e.target.value } : r)))
                             }
                             placeholder={`${homeLabel} score`}
                             className="rounded-xl border border-slate-300 px-3 py-2"
@@ -636,7 +663,7 @@ export default function CompetitionMatchScorecard({
                           <input
                             value={fr.away}
                             onChange={(e) =>
-                              setFrameScores((prev) => prev.map((r, i) => (i === idx ? { ...r, away: e.target.value } : r)))
+                              setDraftField("frameScores", (prev) => prev.map((r, i) => (i === idx ? { ...r, away: e.target.value } : r)))
                             }
                             placeholder={`${awayLabel} score`}
                             className="rounded-xl border border-slate-300 px-3 py-2"
@@ -664,7 +691,7 @@ export default function CompetitionMatchScorecard({
                           value={hodgeBlackWinners[index] ?? ""}
                           onChange={(event) => {
                             const winner = event.target.value === "home" || event.target.value === "away" ? event.target.value : null;
-                            setHodgeBlackWinners((current) => current.map((side, slot) => slot === index ? winner : side));
+                            setDraftField("hodgeBlackWinners", (current) => current.map((side, slot) => slot === index ? winner : side));
                           }}
                           className="mt-1 block w-full rounded-xl border border-slate-300 px-3 py-2"
                         >
@@ -683,7 +710,7 @@ export default function CompetitionMatchScorecard({
                           <select
                             value={row.playerKey}
                             onChange={(e) =>
-                              setBreakEntries((prev) => prev.map((r, i) => (i === idx ? { ...r, playerKey: e.target.value } : r)))
+                              setDraftField("breakEntries", (prev) => prev.map((r, i) => (i === idx ? { ...r, playerKey: e.target.value } : r)))
                             }
                             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                           >
@@ -697,14 +724,14 @@ export default function CompetitionMatchScorecard({
                           <input
                             value={row.value}
                             onChange={(e) =>
-                              setBreakEntries((prev) => prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
+                              setDraftField("breakEntries", (prev) => prev.map((r, i) => (i === idx ? { ...r, value: e.target.value } : r)))
                             }
                             placeholder="Break value"
                             className="rounded-xl border border-slate-300 bg-white px-3 py-2"
                           />
                           <button
                             type="button"
-                            onClick={() => setBreakEntries((prev) => prev.filter((_, i) => i !== idx))}
+                            onClick={() => setDraftField("breakEntries", (prev) => prev.filter((_, i) => i !== idx))}
                             className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700"
                           >
                             Remove
@@ -714,7 +741,7 @@ export default function CompetitionMatchScorecard({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setBreakEntries((prev) => [...prev, { playerKey: "", value: "" }])}
+                      onClick={() => setDraftField("breakEntries", (prev) => [...prev, { playerKey: "", value: "" }])}
                       className="mt-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-slate-700"
                     >
                       + Add break

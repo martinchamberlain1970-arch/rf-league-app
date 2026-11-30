@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import ScorecardDraftNotice from "@/components/ScorecardDraftNotice";
+import useScorecardDraft from "@/components/useScorecardDraft";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 type Season = { id: string; name: string };
@@ -71,7 +73,7 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
   const [confirmed, setConfirmed] = useState(false);
   const [website, setWebsite] = useState("");
   const [photo, setPhoto] = useState<File | null>(null);
-  const [frames, setFrames] = useState<FrameEntry[]>([]);
+  const { value: frames, status: draftStatus, openDraft, updateDraft, clearDraft } = useScorecardDraft<FrameEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -90,7 +92,7 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
             throw new Error(cupFixture?.submissionStatus === "already_submitted"
               ? "This result has already been submitted." : "This fixture is not open for scoring. Check the agreed date or contact the League Secretary.");
           }
-          setFrames(frameEntries(payload.frames, cupFixtureId));
+          openDraft(`team-cup:${cupFixtureId}:${cupFixture.home_team_id}:${cupFixture.away_team_id}`, frameEntries(payload.frames, cupFixtureId));
         }
         setData(payload);
       })
@@ -99,7 +101,7 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
       })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [cupFixtureId]);
+  }, [cupFixtureId, openDraft]);
 
   const teamById = useMemo(() => new Map((data?.teams ?? []).map((team) => [team.id, team.name])), [data?.teams]);
   const seasonFixtures = useMemo(() => (data?.fixtures ?? []).filter((fixture) => fixture.season_id === seasonId), [data?.fixtures, seasonId]);
@@ -111,7 +113,7 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
     setSeasonId(value);
     setFixtureId("");
     setSubmitterTeamId("");
-    setFrames([]);
+    openDraft(null, []);
     setError("");
   }
 
@@ -119,11 +121,11 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
     setFixtureId(value);
     setSubmitterTeamId("");
     setError("");
-    setFrames(frameEntries(data?.frames ?? [], value));
+    openDraft(null, frameEntries(data?.frames ?? [], value));
   }
 
   function updateFrame(index: number, patch: Partial<FrameEntry>) {
-    setFrames((current) => current.map((frame, rowIndex) => {
+    updateDraft((current) => current.map((frame, rowIndex) => {
       if (rowIndex !== index) return frame;
       const updated = { ...frame, ...patch };
       return cupFixtureId ? { ...updated, winner_side: cupFrameWinner(updated) } : updated;
@@ -131,18 +133,18 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
   }
 
   function addBreak(index: number) {
-    setFrames((current) => current.map((frame, rowIndex) => rowIndex === index ? { ...frame, break_entries: [...frame.break_entries, { player_id: "", break_value: "" }] } : frame));
+    updateDraft((current) => current.map((frame, rowIndex) => rowIndex === index ? { ...frame, break_entries: [...frame.break_entries, { player_id: "", break_value: "" }] } : frame));
   }
 
   function updateBreak(frameIndex: number, breakIndex: number, patch: Partial<BreakEntry>) {
-    setFrames((current) => current.map((frame, rowIndex) => rowIndex === frameIndex ? {
+    updateDraft((current) => current.map((frame, rowIndex) => rowIndex === frameIndex ? {
       ...frame,
       break_entries: frame.break_entries.map((entry, entryIndex) => entryIndex === breakIndex ? { ...entry, ...patch } : entry),
     } : frame));
   }
 
   function removeBreak(frameIndex: number, breakIndex: number) {
-    setFrames((current) => current.map((frame, rowIndex) => rowIndex === frameIndex ? { ...frame, break_entries: frame.break_entries.filter((_, entryIndex) => entryIndex !== breakIndex) } : frame));
+    updateDraft((current) => current.map((frame, rowIndex) => rowIndex === frameIndex ? { ...frame, break_entries: frame.break_entries.filter((_, entryIndex) => entryIndex !== breakIndex) } : frame));
   }
 
   async function submit(event: FormEvent) {
@@ -166,6 +168,7 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
       const response = await fetch("/api/public/paper-scorecard", { method: "POST", body: form });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error ?? "The paper scorecard could not be submitted.");
+      clearDraft();
       setComplete(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (caught) {
@@ -192,6 +195,7 @@ export default function PublicTeamScorecard({ cupFixtureId }: { cupFixtureId?: s
         {error ? <section className="rounded-2xl border border-rose-300 bg-rose-50 p-4 font-semibold text-rose-900">{error}</section> : null}
         {loading ? <section className="rounded-2xl bg-white p-6 text-slate-600 shadow-sm">{cupFixtureId ? "Loading cup fixture…" : "Loading current league fixtures…"}</section> : null}
 
+        {cupFixtureId && fixture ? <ScorecardDraftNotice status={draftStatus} /> : null}
         {!loading && data ? <form onSubmit={submit} className="space-y-4">
           <section className="rounded-2xl bg-white p-5 shadow-sm">
             {!cupFixtureId ? <>
