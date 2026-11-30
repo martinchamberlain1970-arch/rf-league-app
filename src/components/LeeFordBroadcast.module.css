@@ -55,6 +55,11 @@
 }
 .ladderHeading { justify-content:space-between; }
 .ladderHeading h2 { font-size:clamp(1.05rem,3vw,1.55rem); font-weight:760; }
+.ladderDate, .proposedSchedule { color:#cdebd5; font-size:.88rem; line-height:1.35; }
+.ladderDate { margin:8px 0; }
+.proposedSchedule { margin:0 0 10px; }
+.proposedSchedule summary { cursor:pointer; font-weight:700; }
+.proposedSchedule ul { display:grid; gap:4px; margin-top:6px; }
 .pairings .bye { grid-column:3; text-align:right; font-weight:700; }
 .pager { justify-content:center; margin-top:10px; font-size:.85rem; }
 
@@ -108,6 +113,7 @@
 }
 .bracketHeadings { display:grid; text-align:center; gap:0; }
 .bracketHeadings h2 { color:#b8efc9; font-size:clamp(.52rem,1.65vw,1rem); font-weight:750; line-height:1.1; }
+.bracketDate { margin-top:3px; color:#f2dfa6; font-size:clamp(.55rem,1.5vw,.85rem); line-height:1.08; }
 .bracketMatches { position:relative; container-type:size; }
 .bracketMatches ol { margin:0; padding:0; list-style:none; }
 .bracketMatch {

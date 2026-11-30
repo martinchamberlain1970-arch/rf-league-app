@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { entryRoster, knockoutBestOf, knockoutMatchFields, knockoutOpeningRound, knockoutSize } from "@/lib/knockout-draw";
+import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { drawSnapshot, officialReplayBucket } from "@/lib/lee-ford-practice";
 import { entrantsRequired, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
 import { requireLeagueManager } from "@/lib/server-role";
@@ -51,7 +52,8 @@ function snapshot(client: Service, id: string, name: string, draw: Broadcast | n
     : null;
   const pool = draw?.roster.map(({ label }) => label) ?? [];
   const result = drawSnapshot({ id, reveals: draw?.reveals ?? [] }, Date.now(), videoUrl, pool);
-  return { ...result, pool, title: name.replace(/\s-\s\d{4}\/\d{4}$/, ""), published: Boolean(draw?.published_at), started: Boolean(draw) };
+  const roundSchedule = officialDrawRoundSchedule(name, draw ? knockoutSize(draw.roster.length).rounds : undefined);
+  return { ...result, pool, title: name.replace(/\s-\s\d{4}\/\d{4}$/, ""), published: Boolean(draw?.published_at), started: Boolean(draw), roundSchedule };
 }
 
 export async function GET(request: NextRequest) {

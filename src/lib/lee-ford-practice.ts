@@ -1,3 +1,5 @@
+import type { OfficialDrawRound } from "./official-draw-schedule";
+
 export const practicePlayers = [
   "Alex Mercer", "Jamie Vale", "Sam Brook", "Riley Hart",
   "Casey Reed", "Morgan Ellis", "Taylor Lane", "Charlie Moss",
@@ -29,6 +31,7 @@ export type PracticeBroadcast = {
   title?: string;
   started?: boolean;
   published?: boolean;
+  roundSchedule?: OfficialDrawRound[];
 };
 
 type PracticeDrawRow = {

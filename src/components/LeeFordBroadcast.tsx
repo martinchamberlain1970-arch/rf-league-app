@@ -461,6 +461,16 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           ) : null}
           <button type="button" onClick={() => void togglePresentation()}>{presentation ? "Exit full screen" : "Full screen"}</button>
         </div>
+        {broadcast?.roundSchedule?.length && !broadcast.started && !presentation ? (
+          <details className={styles.proposedSchedule}>
+            <summary>Proposed round dates</summary>
+            <ul>
+              {broadcast.roundSchedule.map(({ name, label, dateTime }, index) => (
+                <li key={index}><strong>{name}</strong> · {dateTime ? <time dateTime={dateTime}>{label}</time> : label}</li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
         {privateRehearsal && !showResults && (!privateWatch || !broadcast) ? (
           <aside className={styles.host} aria-label={privateWatch ? "Private viewing access" : "Private rehearsal controls"}>
             <div className={styles.actions}>
@@ -490,8 +500,8 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           </div>
         ) : null}
         <div className={styles.content}>
-          {showBracket ? <DrawBracket entrants={players} /> : null}
-          {showLadder ? <DrawLadder key={broadcast?.id} entrants={players} /> : null}
+          {showBracket ? <DrawBracket entrants={players} schedule={broadcast?.roundSchedule} /> : null}
+          {showLadder ? <DrawLadder key={broadcast?.id} entrants={players} schedule={broadcast?.roundSchedule} /> : null}
           {showReplay && broadcast?.videoUrl ? (
             <section className={styles.video} aria-label="Video replay">
               <video controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label={`${heading} draw video replay`} />

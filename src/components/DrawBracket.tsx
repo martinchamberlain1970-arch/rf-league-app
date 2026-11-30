@@ -1,8 +1,9 @@
 import { useState, type CSSProperties } from "react";
 import { knockoutLadder, knockoutRoundLabel } from "@/lib/knockout-draw";
+import type { OfficialDrawRound } from "@/lib/official-draw-schedule";
 import styles from "./LeeFordBroadcast.module.css";
 
-export default function DrawBracket({ entrants }: { entrants: readonly string[] }) {
+export default function DrawBracket({ entrants, schedule }: { entrants: readonly string[]; schedule?: readonly OfficialDrawRound[] }) {
   const [selectedNumber, setSelectedNumber] = useState(0);
   const rounds = knockoutLadder(entrants);
   const selected = rounds.flat().find(({ number }) => number === selectedNumber);
@@ -14,7 +15,17 @@ export default function DrawBracket({ entrants }: { entrants: readonly string[] 
   return (
     <section aria-label="Whole competition bracket" className={styles.bracket} style={matchStyle}>
       <div className={styles.bracketHeadings} style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-        {rounds.map((_, index) => <h2 key={index}>{knockoutRoundLabel(index + 1, columns)}</h2>)}
+        {rounds.map((_, index) => {
+          const date = schedule?.[index];
+          return (
+            <div key={index}>
+              <h2>{knockoutRoundLabel(index + 1, columns)}</h2>
+              {date ? <p className={styles.bracketDate} title={date.label}>
+                {date.dateTime ? <time dateTime={date.dateTime} aria-label={date.label}>{date.shortLabel}</time> : date.shortLabel}
+              </p> : null}
+            </div>
+          );
+        })}
       </div>
       <div className={styles.bracketMatches}>
         {rounds.map((ties, round) => (

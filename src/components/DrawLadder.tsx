@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
 import { knockoutLadder, knockoutRoundLabel } from "@/lib/knockout-draw";
+import type { OfficialDrawRound } from "@/lib/official-draw-schedule";
 import styles from "./LeeFordBroadcast.module.css";
 
 const compactLayout = "(max-width: 570px), (max-height: 470px)";
@@ -12,7 +13,7 @@ function subscribeLayout(update: () => void) {
 
 const useCompactLayout = () => useSyncExternalStore(subscribeLayout, () => window.matchMedia(compactLayout).matches, () => false);
 
-export default function DrawLadder({ entrants }: { entrants: readonly string[] }) {
+export default function DrawLadder({ entrants, schedule }: { entrants: readonly string[]; schedule?: readonly OfficialDrawRound[] }) {
   const rounds = knockoutLadder(entrants);
   const [round, setRound] = useState(0);
   const [matchOffset, setMatchOffset] = useState(0);
@@ -21,6 +22,7 @@ export default function DrawLadder({ entrants }: { entrants: readonly string[] }
   const matches = rounds[round];
   const pages = Math.ceil(matches.length / tiesPerPage);
   const label = knockoutRoundLabel(round + 1, rounds.length);
+  const date = schedule?.[round];
   const first = page * tiesPerPage;
   const visible = matches.slice(first, first + tiesPerPage);
 
@@ -35,6 +37,11 @@ export default function DrawLadder({ entrants }: { entrants: readonly string[] }
           </select>
         </label>
       </div>
+      {date ? (
+        <p className={styles.ladderDate}>
+          <strong>{label}</strong> · {date.dateTime ? <time dateTime={date.dateTime}>{date.label}</time> : date.label}
+        </p>
+      ) : null}
       <ol className={styles.pairings} aria-label={label} start={visible[0].number}>
         {visible.map(({ number, home, away }) => (
           <li key={number}>
