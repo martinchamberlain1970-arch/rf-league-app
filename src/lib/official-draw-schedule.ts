@@ -24,7 +24,7 @@ const finals: RoundDate = {
   shortLabel: "Apr–May",
 };
 
-const deadlineDates = ["2027-03-31", "2027-03-07", "2027-02-07", "2027-01-10"];
+const deadlineDates = ["2027-03-28", "2027-03-07", "2027-02-07", "2027-01-10"];
 const longDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long", year: "numeric",
 });
