@@ -105,7 +105,16 @@ export default function PublicFixturesPage() {
       if (!group.fixtureDate && fixture.fixtureDate) group.fixtureDate = fixture.fixtureDate;
       grouped.set(key, group);
     }
-    return Array.from(grouped.values());
+    return Array.from(grouped.values()).map((round) => {
+      const matchDates = Array.from(new Set(round.fixtures
+        .filter((fixture) => fixture.status !== "bye")
+        .map((fixture) => fixture.fixtureDate)));
+      return {
+        ...round,
+        fixtureDate: matchDates[0] ?? null,
+        hasMixedDates: matchDates.length > 1,
+      };
+    });
   }, [data]);
 
   const chooseSeason = (seasonId: string) => {
@@ -195,7 +204,9 @@ export default function PublicFixturesPage() {
           <section key={`${round.weekNo ?? "date"}-${round.fixtureDate ?? "tbc"}`} className="overflow-hidden rounded-3xl border border-white/10 bg-slate-900/80 shadow-2xl shadow-black/20">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-white/5 px-4 py-3">
               <h2 className="text-lg font-black text-white">{round.weekNo !== null ? `Week ${round.weekNo}` : "Fixture round"}</h2>
-              <p className="text-sm font-medium text-cyan-200">{formatFixtureDate(round.fixtureDate)}</p>
+              <p className="text-sm font-medium text-cyan-200">
+                {round.hasMixedDates ? "Fixture dates shown below" : formatFixtureDate(round.fixtureDate)}
+              </p>
             </div>
             <div className="divide-y divide-white/5">
               {round.fixtures.map((fixture) => (
@@ -219,6 +230,11 @@ export default function PublicFixturesPage() {
                   {fixture.awayTeamId ? (
                     <Link href={`/league-hub/team/${fixture.awayTeamId}?seasonId=${encodeURIComponent(selectedSeasonId || data?.season?.id || "")}`} className="text-lg font-bold text-white underline decoration-cyan-400/40 underline-offset-4 hover:text-cyan-200">{fixture.awayTeam}</Link>
                   ) : <p className="text-lg font-bold text-white">{fixture.awayTeam}</p>}
+                  {round.hasMixedDates && fixture.status !== "bye" ? (
+                    <p className="text-center text-sm font-medium text-cyan-200 sm:col-span-3">
+                      {formatFixtureDate(fixture.fixtureDate)}
+                    </p>
+                  ) : null}
                 </article>
               ))}
             </div>
