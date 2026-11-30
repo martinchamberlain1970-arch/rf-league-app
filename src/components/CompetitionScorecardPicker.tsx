@@ -1,11 +1,12 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
+import PublicTeamScorecard from "@/components/PublicTeamScorecard";
 import CompetitionMatchScorecard from "@/components/CompetitionMatchScorecard";
 import { emptyAdminState } from "@/lib/admin-status-controller";
 
-type Option = { id: string; name: string };
-type Selection = { token?: string; matchId?: string };
+type Option = { id: string; name: string; teamCup?: boolean };
+type Selection = { token?: string; matchId?: string; cupFixtureId?: string };
 const optionsUrl = "/api/public/competition-scorecard-options";
 
 export default function CompetitionScorecardPicker() {
@@ -53,8 +54,11 @@ export default function CompetitionScorecardPicker() {
 
   const openScorecard = (event: FormEvent) => {
     event.preventDefault();
-    if (matchId) setSelection({ matchId });
+    const fixture = fixtures.find(({ id }) => id === matchId);
+    if (fixture) setSelection(fixture.teamCup ? { cupFixtureId: fixture.id } : { matchId: fixture.id });
   };
+
+  if (selection?.cupFixtureId) return <PublicTeamScorecard cupFixtureId={selection.cupFixtureId} />;
 
   if (selection) {
     return (

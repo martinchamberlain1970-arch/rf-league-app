@@ -215,16 +215,22 @@ test("only officers can issue and revoke links; the stored token is hashed and e
 test("the public picker lists only scoreable fixtures in the selected competition", async () => {
   const competitionId = "33333333-3333-4333-8333-333333333333";
   const calls = [];
+  let selectedName = "Hamilton Cup";
+  const cupFixture = { id: "cup-fixture", fixture_date: "2027-02-04", home_team_id: "home", away_team_id: "away" };
   const service = {
     from(table) {
       const query = {
         select: () => query,
         eq: (field, value) => { calls.push([table, field, value]); return query; },
         order: () => query,
-        maybeSingle: async () => ({ data: { id: competitionId, name: "Hamilton Cup" } }),
+        maybeSingle: async () => ({ data: { id: competitionId, name: selectedName } }),
         in: () => query,
+        lte: (field) => { calls.push([table, field, "lte"]); return query; },
         then: (resolve) => resolve({ data: {
           competitions: [{ id: competitionId, name: "Hamilton Cup" }],
+          league_fixtures: [cupFixture, { ...cupFixture, id: "already-submitted" }],
+          league_teams: [{ id: "home", name: "Home Team" }, { id: "away", name: "Away Team" }],
+          league_result_submissions: [{ fixture_id: "already-submitted" }],
           matches: [
             { id: "confirmed", round_no: 1, player1_id: "one", player2_id: "two" },
             { id: "awaiting-opponent", round_no: 2, player1_id: "one", player2_id: null },
@@ -239,6 +245,7 @@ test("the public picker lists only scoreable fixtures in the selected competitio
     },
   };
   const { GET } = load("src/app/api/public/competition-scorecard-options/route.ts", {
+    "@/lib/public-competition-entry": load("src/lib/public-competition-entry.ts"),
     "next/server": { NextResponse: Response },
     "@supabase/supabase-js": { createClient: () => service },
     "@/lib/competition-scorecard-links": load("src/lib/competition-scorecard-links.ts", { "node:crypto": require("node:crypto") }),
@@ -250,6 +257,12 @@ test("the public picker lists only scoreable fixtures in the selected competitio
     { id: "confirmed", name: "Round 1 · Alex Example vs Sam Example" },
   ]);
   assert.ok(calls.some(([table, field, value]) => table === "matches" && field === "competition_id" && value === competitionId));
+  selectedName = "Mick White Memorial Cup - 2026/2027";
+  assert.deepEqual((await (await get("?competitionId=" + competitionId)).json()).fixtures, [
+    { id: "cup-fixture", name: "Home Team vs Away Team · 04/02/2027", teamCup: true },
+  ]);
+  assert.ok(calls.some(([table, field, value]) => table === "league_fixtures" && field === "cup_competition_id" && value === competitionId));
+  assert.ok(calls.some(([table, field, operation]) => table === "league_fixtures" && field === "fixture_date" && operation === "lte"));
 });
 
 

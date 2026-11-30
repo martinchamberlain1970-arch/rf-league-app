@@ -1,8 +1,30 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { hasScorecardOpponents, privateScorecardHeaders, scorecardMatchFields, scorecardPlayerIds } from "@/lib/competition-scorecard-links";
 
+import { isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
+
 const reply = (body: object, status = 200) => NextResponse.json(body, { headers: privateScorecardHeaders, status });
+
+async function cupFixtures(client: SupabaseClient, competitionId: string) {
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/London" });
+  const { data, error } = await client.from("league_fixtures")
+    .select("id,fixture_date,home_team_id,away_team_id,league_seasons!inner(is_active,is_published)")
+    .eq("cup_competition_id", competitionId)
+    .eq("league_seasons.is_active", true).eq("league_seasons.is_published", true)
+    .in("status", ["pending", "in_progress"]).lte("fixture_date", today).order("fixture_date");
+  if (error) throw error;
+  if (!data.length) return [];
+  const [teams, submitted] = await Promise.all([
+    client.from("league_teams").select("id,name").in("id", [...new Set(data.flatMap((f) => [f.home_team_id, f.away_team_id]))]),
+    client.from("league_result_submissions").select("fixture_id").in("fixture_id", data.map(({ id }) => id)).in("status", ["pending", "approved"]),
+  ]);
+  if (teams.error || submitted.error) throw teams.error ?? submitted.error;
+  const names = new Map((teams.data ?? []).map(({ id, name }) => [id, name]));
+  const blocked = new Set((submitted.data ?? []).map(({ fixture_id }) => fixture_id));
+  return data.filter((f) => !blocked.has(f.id) && names.has(f.home_team_id) && names.has(f.away_team_id))
+    .map((f) => ({ id: f.id, name: `${names.get(f.home_team_id)} vs ${names.get(f.away_team_id)} · ${f.fixture_date.split("-").reverse().join("/")}`, teamCup: true }));
+}
 
 export async function GET(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -25,6 +47,10 @@ export async function GET(request: NextRequest) {
     const selected = await competitions.eq("id", competitionId).maybeSingle();
     if (selected.error) throw selected.error;
     if (!selected.data) return reply({ error: "This competition is unavailable." }, 404);
+    if (isMickWhiteCompetitionName(selected.data.name)) {
+      return reply({ fixtures: await cupFixtures(client, competitionId) });
+    }
+
 
     const matches = await client.from("matches").select(scorecardMatchFields)
       .eq("competition_id", competitionId).eq("is_archived", false).in("status", ["pending", "in_progress"])

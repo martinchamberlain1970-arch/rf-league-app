@@ -74,10 +74,14 @@ async function purgeExpiredEvidence(admin: SupabaseClient) {
   await admin.from("league_result_submissions").update({ scorecard_photo_path: null, scorecard_evidence_deleted_at: new Date().toISOString() }).in("id", (expired.data ?? []).map((row) => row.id));
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const cupFixtureId = req.nextUrl.searchParams.get("cupFixtureId");
+  if (cupFixtureId && !/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(cupFixtureId)) {
+    return errorResponse(new Error("Select a valid cup fixture."));
+  }
   try {
     const admin = adminClient();
-    void purgeExpiredEvidence(admin);
+    if (!cupFixtureId) void purgeExpiredEvidence(admin);
     const seasonsRes = await admin
       .from("league_seasons")
       .select("id,name")
@@ -93,16 +97,17 @@ export async function GET() {
     earliest.setDate(earliest.getDate() - 31);
     const latest = new Date();
     latest.setDate(latest.getDate() + 7);
-    const fixturesRes = await admin
+    const fixtureQuery = admin
       .from("league_fixtures")
       .select("id,season_id,week_no,fixture_date,home_team_id,away_team_id,status")
       .in("season_id", seasonIds)
-      .gte("fixture_date", earliest.toISOString().slice(0, 10))
-      .lte("fixture_date", latest.toISOString().slice(0, 10))
       .neq("status", "complete")
       .neq("status", "bye")
       .order("fixture_date")
       .order("week_no");
+    const fixturesRes = await (cupFixtureId
+      ? fixtureQuery.eq("id", cupFixtureId).not("cup_competition_id", "is", null).in("status", ["pending", "in_progress"]).lte("fixture_date", londonDate())
+      : fixtureQuery.gte("fixture_date", earliest.toISOString().slice(0, 10)).lte("fixture_date", latest.toISOString().slice(0, 10)));
     if (fixturesRes.error) throw new Error(fixturesRes.error.message);
     const fixtures = fixturesRes.data ?? [];
     const fixtureIds = fixtures.map((fixture) => fixture.id);
@@ -167,10 +172,13 @@ export async function POST(req: NextRequest) {
     try { inputFrames = JSON.parse(clean(form.get("frameResults"), 30000)); } catch { throw new Error("The frame results could not be read."); }
     if (!Array.isArray(inputFrames)) throw new Error("The frame results could not be read.");
 
-    const fixtureRes = await admin.from("league_fixtures").select("id,season_id,fixture_date,home_team_id,away_team_id,status").eq("id", fixtureId).maybeSingle();
+    const fixtureRes = await admin.from("league_fixtures").select("id,season_id,fixture_date,home_team_id,away_team_id,status,cup_competition_id").eq("id", fixtureId).maybeSingle();
     if (fixtureRes.error || !fixtureRes.data) throw new Error("The selected fixture was not found.");
     const fixture = fixtureRes.data;
-    if (fixture.status === "complete" || fixture.status === "bye") throw new Error("This fixture is already closed to submissions.");
+    if (fixture.status === "complete" || fixture.status === "bye" ||
+        (fixture.cup_competition_id && !["pending", "in_progress"].includes(fixture.status))) {
+      throw new Error("This fixture is already closed to submissions.");
+    }
     if (![fixture.home_team_id, fixture.away_team_id].includes(submitterTeamId)) throw new Error("Select one of the teams playing in this fixture.");
     const seasonRes = await admin.from("league_seasons").select("id,is_active,is_published").eq("id", fixture.season_id).maybeSingle();
     if (seasonRes.error || !seasonRes.data?.is_active || !seasonRes.data.is_published) throw new Error("This league is not currently open for result submissions.");
@@ -245,6 +253,14 @@ export async function POST(req: NextRequest) {
       };
     });
 
+    if (fixture.cup_competition_id) {
+      const homeWins = cleanFrames.filter(({ winner_side }) => winner_side === "home").length;
+      const awayWins = cleanFrames.length - homeWins;
+      if (homeWins === awayWins) throw new Error("Enter a cup result with a clear winner.");
+      const winningTeam = homeWins > awayWins ? fixture.home_team_id : fixture.away_team_id;
+      if (submitterTeamId !== winningTeam) throw new Error("Only the winning team should submit this cup result.");
+    }
+
     const file = form.get("scorecardPhoto");
     let originalName: string | null = null;
     let mimeType: string | null = null;
@@ -285,8 +301,8 @@ export async function POST(req: NextRequest) {
     }
 
     await sendPushToLeagueManagers(admin, {
-      title: "Paper scorecard awaiting approval",
-      body: `${submitterName} submitted a public paper scorecard for review.`,
+      title: fixture.cup_competition_id ? "Cup scorecard awaiting approval" : "Paper scorecard awaiting approval",
+      body: `${submitterName} submitted a ${fixture.cup_competition_id ? "cup" : "public paper"} scorecard for review.`,
       url: "/results?tab=league",
       tag: `public-paper-scorecard-${fixture.id}`,
     });
