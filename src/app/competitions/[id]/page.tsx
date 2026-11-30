@@ -12,7 +12,7 @@ import { supabase } from "@/lib/supabase";
 import useAdminStatus from "@/components/useAdminStatus";
 import CompetitionOfficialDraw from "@/components/CompetitionOfficialDraw";
 import CompetitionOfficerEntry from "@/components/CompetitionOfficerEntry";
-import { entryRoster, isLeagueCup, knockoutBestOf, knockoutMatchSides, knockoutRosterProblems } from "@/lib/knockout-draw";
+import { entryRoster, knockoutBestOf, knockoutMatchSides, knockoutRosterProblems, knockoutSize } from "@/lib/knockout-draw";
 import CompetitionEntryWithdrawal from "@/components/CompetitionEntryWithdrawal";
 import MessageModal from "@/components/MessageModal";
 import { loadLastLeagueFixture, semiFinalScheduleWarning } from "@/lib/competition-schedule";
@@ -548,7 +548,6 @@ export default function CompetitionPage() {
   const entriesOpen = Boolean(competition?.signup_open && competitionEntriesOpen(competition.signup_deadline));
   let officerStatus: { label: string; detail?: string; target?: string } | null = null;
   if (competition && knockout && isSuperManager && entriesLoaded && fixturesReady) {
-    const minimum = isLeagueCup(competition.name) ? 4 : 2;
     const { incomplete, duplicated } = knockoutRosterProblems(approvedEntries, entrantsRequired(competition));
     if (matches.length) {
       officerStatus = finalReady && (!competition.final_scheduled_at || !competition.final_venue_location_id)
@@ -562,10 +561,14 @@ export default function CompetitionPage() {
       };
     } else if (pendingEntries.length) {
       officerStatus = { label: "Review pending entries", detail: `${pendingEntries.length} awaiting approval.`, target: "#competition-entries" };
+    } else if (!knockoutSize(approvedEntries.length).rounds) {
+      officerStatus = {
+        label: "Awaiting entries",
+        detail: "At least two approved entries are needed to draw.",
+        target: mickWhite ? "#competition-fixtures" : "#official-draw",
+      };
     } else if (mickWhite) {
       officerStatus = { label: "Cup fixtures", detail: "Manage the official draw and enter the agreed dates for each tie.", target: "#competition-fixtures" };
-    } else if (approvedEntries.length < minimum) {
-      officerStatus = { label: "Confirm the competition format", detail: `${minimum - approvedEntries.length} more needed for a standard knockout.`, target: "#official-draw" };
     } else if (incomplete.length || duplicated) {
       officerStatus = { label: "Check player records", detail: "Resolve incomplete or duplicate entries.", target: "#official-draw" };
     } else {

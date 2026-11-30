@@ -10,7 +10,7 @@ import { supabase } from "@/lib/supabase";
 import useAdminStatus from "@/components/useAdminStatus";
 import { competitionDeadlineLabel, competitionEntriesOpen, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { competitionAgeRule, competitionEntryFormat, competitionEntryTeamName, entrantsRequired, groupTeamCompetitionEntries, isMickWhiteCompetitionName, mickWhiteScoring } from "@/lib/public-competition-entry";
-import { isLeagueCup, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
+import { knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
 import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
 
 type Competition = {
@@ -282,7 +282,6 @@ export default function CompetitionSignupsPage() {
               const ageRule = competitionAgeRule(c.name);
               const rosterSize = entrantsRequired(c);
               const draw = knockoutSize(approvedCount);
-              const rule30Warning = isLeagueCup(c.name) && approvedCount < 4;
               const teamCup = isMickWhiteCompetitionName(c.name);
               return (
                 <div key={c.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -318,7 +317,6 @@ export default function CompetitionSignupsPage() {
                       <p>{draw.rounds
                         ? `${draw.rounds} ${draw.rounds === 1 ? "round" : "rounds"} including the final · ${knockoutRoundLabel(1, draw.rounds)} opening · ${draw.byes} ${draw.byes === 1 ? "bye" : "byes"}`
                         : "At least two entries are needed for a draw."}</p>
-                      {rule30Warning ? <p className="mt-1 text-amber-800">Rule 30 requires the winner to play before the final. A standard knockout needs four entries.</p> : null}
                     </div>
                   ) : null}
 

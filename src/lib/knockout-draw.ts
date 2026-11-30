@@ -29,7 +29,6 @@ export function knockoutSize(entries: number) {
   return { rounds, byes: slots - entries, matches: entries - slots / 2 };
 }
 
-// The league cups require the winner to play a round before the final.
 export const isLeagueCup = (name: string) =>
   /^(Albery Cup|Cross Cup|Fred Osbourne|Gary Webb|Hamilton Cup|Handicap Doubles|Henry Fidge|Hodge Cup|Jack Harvey|Lee Ford)(?:\b|$)/i.test(name);
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { competitionDeadlineLabel, competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
-import { isLeagueCup, knockoutRosterProblems, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
+import { knockoutRosterProblems, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
 import { entrantsRequired } from "@/lib/public-competition-entry";
 
 type Entry = { id: string; player_id: string; note?: string | null };
@@ -16,7 +16,6 @@ export default function CompetitionOfficialDraw({ competition, entries, entryLab
   deadlines: RoundDeadline[];
 }) {
   const { rounds } = knockoutSize(entries.length);
-  const minimum = isLeagueCup(competition.name) ? 4 : 2;
   const { incomplete, duplicated } = knockoutRosterProblems(entries, entrantsRequired(competition));
   const entriesOpen = competition.signup_open && competitionEntriesOpen(competition.signup_deadline);
   return (
@@ -25,11 +24,7 @@ export default function CompetitionOfficialDraw({ competition, entries, entryLab
       <p className="mt-1 text-sm text-slate-700">{entries.length} approved · {pendingCount} awaiting approval</p>
       {entriesOpen ? <p className="mt-2 text-sm text-amber-800">Close entries before running the draw.</p> : null}
       {pendingCount > 0 ? <p className="mt-2 text-sm text-amber-800">Review all pending entries before running the draw.</p> : null}
-      {entries.length < minimum ? (
-        <p className="mt-2 text-sm text-amber-800">{minimum === 4
-          ? "Rule 30 requires the winner to play before the final. A standard knockout needs four entrants."
-          : "Approve at least two entries to run the draw."}</p>
-      ) : null}
+      {!rounds ? <p className="mt-2 text-sm text-amber-800">Approve at least two entries to run the draw.</p> : null}
       {incomplete.length ? <p className="mt-2 text-sm text-amber-800">Link every player record before running the draw. Check {incomplete.map(entryLabel).join(", ")}.</p> : null}
       {duplicated ? <p className="mt-2 text-sm text-amber-800">A player appears in more than one slot. Resolve duplicate entries before running the draw.</p> : null}
       {rounds > 0 && !entriesOpen ? (

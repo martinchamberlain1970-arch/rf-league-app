@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import { connection } from "next/server";
 import { competitionDeadlineLabel, competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
-import { isLeagueCup, knockoutBestOf, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
+import { knockoutBestOf, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
 import { competitionEntryFormat, entrantsRequired, isHamiltonCompetitionName, isMickWhiteCompetitionName, specialCompetitionScoring } from "@/lib/public-competition-entry";
 import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
 
@@ -62,7 +62,6 @@ async function loadCompetitionCounts() {
       id, name, approved, pending, forecast, scoring, size, format,
       open: signup_open && competitionEntriesOpen(signup_deadline),
       deadline: signup_deadline ? competitionDeadlineLabel(signup_deadline) : null,
-      extraNeeded: (isLeagueCup(name) || isMickWhiteCompetitionName(name)) ? Math.max(0, 4 - approved - pending) : 0,
     };
   });
 }
@@ -98,7 +97,7 @@ export default async function CompetitionEntriesOverview() {
           <p className="rounded-2xl border border-slate-200 bg-white p-5 text-sm">There are no current competitions to show.</p>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
-            {competitions.map(({ id, name, approved, pending, forecast, scoring, size, format, open, deadline, extraNeeded }) => {
+            {competitions.map(({ id, name, approved, pending, forecast, scoring, size, format, open, deadline }) => {
               const count = approved + pending;
               return (
                 <article key={id} className="rounded-2xl border border-slate-200 bg-white p-5">
@@ -116,11 +115,6 @@ export default async function CompetitionEntriesOverview() {
                       : "A knockout draw needs at least two entries."}
                   </p>
                   <p className="mt-1 text-sm text-slate-700">{scoring}</p>
-                  {extraNeeded ? <p className="mt-2 text-sm text-amber-900">
-                    {open
-                      ? `${extraNeeded} more for a standard knockout that meets Rule 30.`
-                      : "The league will confirm the format under Rule 30."}
-                  </p> : null}
                   <p className="mt-3 text-xs text-slate-600">{open ? deadline ? `Entries close ${deadline} (UK time)` : "Entries open" : "Entries closed"}</p>
                                   <Link href={`/official-draw/${id}`} className="mt-3 inline-block text-sm font-semibold text-teal-800 underline underline-offset-4">Watch live draw or replay</Link>
                 </article>

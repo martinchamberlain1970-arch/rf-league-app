@@ -97,7 +97,7 @@ export default function MickWhiteFixtures({ competitionId, canManage, entriesOpe
   const totalRounds = ties.at(-1)?.round_no ?? 0;
   const teamName = (id: string | null) => id ? schedule?.names.get(id) ?? "League team" : "Awaiting result";
   const drawBlocked = entriesOpen ? "Close entries before running the draw." : pendingCount ? "Review all pending entries before running the draw."
-    : (schedule?.approved.length ?? 0) < 4 ? "Rule 30 requires at least four approved teams for a standard knockout." : "";
+    : (schedule?.approved.length ?? 0) < 2 ? "Approve at least two teams to run the draw." : "";
   const actionClass = "rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50";
   const showScorecard = (fixture: CupFixture, fixtureId: string) => (
     <div>

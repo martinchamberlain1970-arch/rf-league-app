@@ -13,11 +13,14 @@ try {
     create function auth.uid() returns uuid language sql as 'select null::uuid';
     create function public.is_league_manager(uuid) returns boolean language sql as 'select true';
     create table competitions(id uuid primary key, name text, is_archived boolean default false,
-      is_completed boolean default false, signup_open boolean default true, signup_deadline timestamptz, final_venue_location_id uuid);
+      is_completed boolean default false, competition_format text default 'knockout', signup_open boolean default true, signup_deadline timestamptz, final_venue_location_id uuid);
     create table league_seasons(id uuid primary key, name text, is_active boolean default true,
       is_published boolean default true, singles_count int default 4, doubles_count int default 1, handicap_enabled boolean default false);
     create table league_teams(id uuid primary key, season_id uuid, location_id uuid, is_active boolean default true);
-    create table competition_entries(competition_id uuid, league_team_id uuid, status text);
+    create table competition_entries(competition_id uuid, league_team_id uuid, status text, id uuid default gen_random_uuid());
+    create table matches (competition_id uuid, is_archived boolean default false);
+    create schema storage;
+    create table storage.buckets(id text primary key, name text, public boolean, file_size_limit integer, allowed_mime_types text[]);
     create table league_fixtures(id uuid primary key default gen_random_uuid(), season_id uuid, home_team_id uuid,
       away_team_id uuid, location_id uuid, week_no int, fixture_date date, status text default 'pending',
       home_points int default 0, away_points int default 0);
@@ -40,7 +43,7 @@ try {
     insert into league_seasons(id,name) values ('${winter}', 'Winter Division 1 2026/2027'), ('${premier}', 'Winter Premier League 2026/2027');
     insert into league_teams(id,season_id,location_id) values ('${home}', '${winter}', '${venue}'),
       ('${away}', '${winter}', '${venue}'), ('${pending}', '${winter}', '${venue}'), ('${premierTeam}', '${premier}', '${venue}');
-    insert into competition_entries values ('${cup}', '${home}', 'approved'), ('${cup}', '${away}', 'approved'),
+    insert into competition_entries (competition_id, league_team_id, status) values ('${cup}', '${home}', 'approved'), ('${cup}', '${away}', 'approved'),
       ('${cup}', '${pending}', 'pending'), ('${cup}', '${premierTeam}', 'approved');
     insert into league_fixtures(id,season_id,home_team_id,away_team_id,fixture_date,status,home_points,away_points)
       values ('${ordinary}', '${winter}', '${home}', '${away}', '2026-12-01', 'complete', 4, 1);
@@ -78,7 +81,7 @@ try {
   const allTeams = [home, away, ...outsiders];
   await db.query("insert into competitions(id,name) values ($1,'Mick White Team Test - 2026/2027')", [automaticCup]);
   for (const team of outsiders) await db.query("insert into league_teams(id,season_id,location_id) values ($1,$2,$3)", [team, winter, venue]);
-  for (const team of allTeams) await db.query("insert into competition_entries values ($1,$2,'approved')", [automaticCup, team]);
+  for (const team of allTeams) await db.query("insert into competition_entries (competition_id, league_team_id, status) values ($1,$2,'approved')", [automaticCup, team]);
 
   const pairings = [{ home, away }, ...outsiders.map((team) => ({ home: team, away: null }))];
   const publish = (pairs = pairings) => db.query("select publish_mick_white_draw($1,$2)", [automaticCup, JSON.stringify(pairs)]);
@@ -119,6 +122,41 @@ try {
   await db.query("update competitions set final_venue_location_id=$1 where id=$2", [neutralVenue, automaticCup]);
   const finalFixture = await dateTie(final, "2026-12-06");
   assert.equal((await db.query("select location_id from league_fixtures where id=$1", [finalFixture])).rows[0].location_id, neutralVenue);
+  for (const migration of ["20261209_official_draw_broadcasts", "20261212_allow_small_knockout_draws"]) {
+    await db.exec(fs.readFileSync(`supabase/migrations/${migration}.sql`, "utf8"));
+  }
+  for (const count of [1, 2, 3]) {
+    const smallCup = uuid(20 + count);
+    await db.query("insert into competitions(id,name,signup_open) values ($1,'Mick White Small Field - 2026/2027',false)", [smallCup]);
+    const roster = [];
+    for (const [index, team] of allTeams.slice(0, count).entries()) {
+      const entry = (await db.query("insert into competition_entries(competition_id,league_team_id,status) values($1,$2,'approved') returning id", [smallCup, team])).rows[0];
+      roster.push({ id: entry.id, ids: [team], label: `Team ${index + 1}` });
+    }
+    const start = () => db.query("select start_official_draw($1,$2)", [smallCup, JSON.stringify(roster)]);
+    if (count === 1) {
+      await assert.rejects(start(), /two approved entries/);
+      await assert.rejects(db.query("select publish_mick_white_draw($1,'[]')", [smallCup]), /two approved teams/);
+      continue;
+    }
+    await start();
+    for (let index = 0; index < count; index++) {
+      await db.query("select reveal_official_draw_entry($1,$2)", [smallCup, index]);
+      await db.query(`update official_draw_broadcasts
+        set reveals=jsonb_set(reveals,'{-1,revealAt}',to_jsonb(clock_timestamp() - interval '1 second'))
+        where competition_id=$1`, [smallCup]);
+    }
+    const { reveals } = (await db.query("select reveals from official_draw_broadcasts where competition_id=$1", [smallCup])).rows[0];
+    const ordered = reveals.map(({ seat }) => roster[seat].ids[0]);
+    const opening = count === 2 ? [{ home: ordered[0], away: ordered[1] }]
+      : [{ home: ordered[0], away: null }, { home: ordered[1], away: ordered[2] }];
+    await db.query("select finish_official_draw($1,$2)", [smallCup, JSON.stringify(opening)]);
+    const smallDraw = (await db.query("select * from mick_white_draw where competition_id=$1 order by round_no,match_no", [smallCup])).rows;
+    assert.equal(smallDraw.length, count === 2 ? 1 : 3);
+    assert.equal(smallDraw.filter(({ is_bye }) => is_bye).length, count - 2);
+    assert.ok(smallDraw.every(({ fixture_date }) => !fixture_date), "Small draws leave match dates open");
+    if (count === 3) assert.equal(smallDraw.at(-1).home_team_id, ordered[0]);
+  }
   await db.exec("grant select on competitions, league_fixtures to authenticated");
   await db.exec("set role authenticated");
   await assert.rejects(schedule(home, away), /permission denied/);
