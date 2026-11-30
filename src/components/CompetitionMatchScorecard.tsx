@@ -1,5 +1,7 @@
 "use client";
 
+import { hamiltonWinner, usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
+
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import ScorecardDraftNotice from "@/components/ScorecardDraftNotice";
@@ -94,6 +96,7 @@ export default function CompetitionMatchScorecard({
   const [match, setMatch] = useState<MatchRow | null>(null);
   const matchId = match?.id ?? requestedMatchId;
   const [competition, setCompetition] = useState<CompetitionRow | null>(null);
+  const [pointsTargets, setPointsTargets] = useState<{ matchId: string; home: number; away: number } | null>(null);
   const [fixedHandicap, setFixedHandicap] = useState<{ matchId: string; data: MatchHandicap } | null>(null);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
   const [linkedPlayerId, setLinkedPlayerId] = useState<string | null>(null);
@@ -134,6 +137,7 @@ export default function CompetitionMatchScorecard({
         setScorecardSides(data.sides ?? null);
         const draft = openCompetitionDraft(matchRow, slots, "public", data.sides);
         openDraft(draft.key, draft.initial);
+        if (data.pointsTargets) setPointsTargets({ matchId: matchRow.id, ...data.pointsTargets });
         if (data.handicap) setFixedHandicap({ matchId: matchRow.id, data: data.handicap });
         setGuestAccess({ token: guestToken });
       } catch (error) {
@@ -181,11 +185,12 @@ export default function CompetitionMatchScorecard({
         if (cRes.data) {
           setCompetition(cRes.data as CompetitionRow);
           if (isHodgeCup(cRes.data.name)) slots = 6;
-          if (isHodgeCup(cRes.data.name) || isAlberyCompetitionName(cRes.data.name)) {
+          if (isHodgeCup(cRes.data.name) || isAlberyCompetitionName(cRes.data.name) || usesHamiltonEloTargets(cRes.data.name)) {
             const response = await fetch(`/api/public/competition-scorecard?matchId=${encodeURIComponent(requestedMatchId)}`, { cache: "no-store" })
               .catch(() => null);
             const data = response?.ok ? await response.json().catch(() => null) : null;
             if (!active) return;
+            if (data?.pointsTargets) setPointsTargets({ matchId: matchRow.id, ...data.pointsTargets });
             sides = data?.sides ?? undefined;
             setScorecardSides(sides ?? null);
           }
@@ -218,6 +223,8 @@ export default function CompetitionMatchScorecard({
     };
   }, [requestedMatchId, admin.userId, guest, openDraft]);
 
+  const expectsPointsTargets = usesHamiltonEloTargets(competition?.name ?? "");
+  const targets = pointsTargets?.matchId === matchId ? pointsTargets : null;
   const usesFixedHandicap = usesFixedCompetitionHandicaps(competition?.name);
   const handicap = fixedHandicap?.matchId === matchId ? fixedHandicap.data : null;
   useEffect(() => {
@@ -342,10 +349,17 @@ export default function CompetitionMatchScorecard({
       if (!home.trim() && !away.trim()) return [];
       return [{ frameNo: index + 1, home: home.trim() ? Number(home) : NaN, away: away.trim() ? Number(away) : NaN }];
     });
+    let reportedWinner = winnerSide;
     if (isHamilton) {
       const h = Number(homeScore);
       const a = Number(awayScore);
       if (!Number.isSafeInteger(h) || !Number.isSafeInteger(a) || h < 0 || a < 0) return setMessage("Enter valid scores.");
+      if (expectsPointsTargets) {
+        if (!targets) return setMessage("The Hamilton Cup points targets are unavailable. Check with the League Secretary before playing.");
+        const outcome = hamiltonWinner(h, a, targets);
+        if ("error" in outcome) return setMessage(outcome.error ?? "Check the final points.");
+        reportedWinner = outcome.winnerSide;
+      }
     } else if (isHodge) {
       if (frames.some(({ frameNo }, index) => frameNo !== index + 1)) {
         return setMessage("Enter the Hodge Cup frames in order without gaps.");
@@ -376,7 +390,7 @@ export default function CompetitionMatchScorecard({
     await submitPayload({
       matchId,
       mode: "standard",
-      winnerSide,
+      winnerSide: reportedWinner,
       homeScore: Number(homeScore),
       awayScore: Number(awayScore),
       frameResults: isHamilton ? undefined : frames,
@@ -639,13 +653,20 @@ export default function CompetitionMatchScorecard({
                         <input value={homeScore} onChange={(e) => setDraftField("homeScore", e.target.value)} placeholder="Home points" className="rounded-xl border border-slate-300 px-3 py-2" />
                         <input value={awayScore} onChange={(e) => setDraftField("awayScore", e.target.value)} placeholder="Away points" className="rounded-xl border border-slate-300 px-3 py-2" />
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="text-sm text-slate-700">Winner</label>
-                        <select value={winnerSide} onChange={(e) => setDraftField("winnerSide", e.target.value as "home" | "away")} className="rounded-xl border border-slate-300 px-3 py-2">
-                          <option value="home">Home</option>
-                          <option value="away">Away</option>
-                        </select>
-                      </div>
+                      {expectsPointsTargets ? (
+                        <p className="text-sm font-semibold text-slate-700">
+                          {targets ? `${homeLabel} plays to ${targets.home} · ${awayLabel} plays to ${targets.away}`
+                            : "Points targets are unavailable. Check with the League Secretary before playing."}
+                        </p>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="text-sm text-slate-700">Winner</label>
+                          <select value={winnerSide} onChange={(e) => setDraftField("winnerSide", e.target.value as "home" | "away")} className="rounded-xl border border-slate-300 px-3 py-2">
+                            <option value="home">Home</option>
+                            <option value="away">Away</option>
+                          </select>
+                        </div>
+                      )}
                     </>
                   ) : (
                     <div className="space-y-2">

@@ -10,6 +10,7 @@ export type KnockoutFixtureLabel = {
   away: string;
   status: "Awaiting opponent" | "Awaiting match date" | "Ready to play" | "In progress" | "Result confirmed" | "Bye" | "Void";
   schedule: string[];
+  billiardsTargets?: { home: number; away: number } | null;
   handicap?: {
     home: { name: string; handicap: number }[];
     away: { name: string; handicap: number }[];

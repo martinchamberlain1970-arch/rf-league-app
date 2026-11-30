@@ -1,3 +1,4 @@
+import { usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
 import { randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
@@ -129,7 +130,8 @@ export async function POST(request: NextRequest) {
     if (body.action === "start") {
       const roster = await loadRoster(client, id, required, teamCup).catch((cause: Error) => cause);
       if (roster instanceof Error) return failure(roster.message, 409);
-      saved = await client.rpc("start_official_draw", { p_competition_id: id, p_roster: roster });
+      const start = usesHamiltonEloTargets(cup.name) ? "start_2026_hamilton_draw" : "start_official_draw";
+      saved = await client.rpc(start, { p_competition_id: id, p_roster: roster });
     } else if (body.action === "draw") {
       if (!Number.isSafeInteger(body.expectedCount) || body.expectedCount < 0) return failure("Refresh the draw before continuing.");
       saved = await client.rpc("reveal_official_draw_entry", { p_competition_id: id, p_expected_count: body.expectedCount });

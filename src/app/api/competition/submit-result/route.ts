@@ -1,3 +1,5 @@
+import { hamiltonWinner, usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
+import { hamiltonTargetsForMatch } from "@/lib/hamilton-handicap-server";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { fixedHandicapsForMatch } from "@/lib/fixed-competition-handicaps-server";
@@ -189,7 +191,17 @@ export async function POST(req: NextRequest) {
     } else if (!Number.isSafeInteger(homeScore) || !Number.isSafeInteger(awayScore) || homeScore < 0 || awayScore < 0) {
       return NextResponse.json({ error: "Enter valid scores." }, { status: 400 });
     }
-    if (isHamilton) {
+    if (usesHamiltonEloTargets(competition.name)) {
+      try {
+        const targets = await hamiltonTargetsForMatch(adminClient, { ...match, competition_id: competition.id }, competition.name);
+        if (!targets) return NextResponse.json({ error: "The Hamilton Cup points targets have not been confirmed." }, { status: 409 });
+        const result = hamiltonWinner(homeScore, awayScore, targets);
+        if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
+        derivedWinnerSide = result.winnerSide;
+      } catch {
+        return NextResponse.json({ error: "The Hamilton Cup points targets could not be checked. Try again." }, { status: 503 });
+      }
+    } else if (isHamilton) {
       if (!match.player1_id || !match.player2_id) {
         return NextResponse.json({ error: "Hamilton Cup requires singles players on the match." }, { status: 400 });
       }

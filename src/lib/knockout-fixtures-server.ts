@@ -1,3 +1,4 @@
+import { hamiltonTargets, usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { competitionDeadlineLabel, fixedCompetitionStarts, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
@@ -71,7 +72,7 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
   const published = cups.filter(({ id }) => draws.has(id));
   const teamIds = published.filter(({ name }) => isMickWhiteCompetitionName(name)).map(({ id }) => id);
   const playerIds = published.filter(({ name }) => !isMickWhiteCompetitionName(name)).map(({ id }) => id);
-  const fixedCupIds = published.filter(({ name }) => usesFixedCompetitionHandicaps(name)).map(({ id }) => id);
+  const fixedCupIds = published.filter(({ name }) => usesFixedCompetitionHandicaps(name) || usesHamiltonEloTargets(name)).map(({ id }) => id);
   const [matches, ties, handicaps, deadlines] = await Promise.all([
     playerIds.length ? fetchAllSupabasePages<Match>((from, to) => client.from("matches")
       .select(`${scorecardMatchFields},winner_player_id`).in("competition_id", playerIds)
@@ -158,8 +159,13 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
         start: fixedHome.length === requiredOnSide && fixedAway.length === requiredOnSide
           ? fixedCompetitionStarts(fixedHome.map(({ handicap }) => handicap), fixedAway.map(({ handicap }) => handicap)) : undefined,
       } : undefined;
+      const billiardsTargets = usesHamiltonEloTargets(cup.name)
+        ? fixedHome.length === 1 && fixedAway.length === 1
+          ? hamiltonTargets(row.round_no ?? 1, rounds, fixedHome[0].handicap, fixedAway[0].handicap)
+          : null
+        : undefined;
       fixtures.push({ roundNo: row.round_no ?? 1, teamCup: false, homeIds: home, awayIds: away, fixture: {
-        ...base(row.round_no ?? 1, row.match_no ?? 1), id: row.id, status, winner, handicap,
+        ...base(row.round_no ?? 1, row.match_no ?? 1), id: row.id, status, winner, handicap, billiardsTargets,
         home: playerLabel(home) || "Awaiting opponent", away: status === "Bye" ? "Bye" : playerLabel(away) || "Awaiting opponent",
         scorecardPath: status === "Ready to play" || status === "In progress" ? `/matches/${row.id}` : undefined,
       } });

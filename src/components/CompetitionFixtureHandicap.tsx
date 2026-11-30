@@ -1,6 +1,13 @@
 import { signedHandicap, type KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
 
 export default function CompetitionFixtureHandicap({ fixture }: { fixture: KnockoutFixtureLabel }) {
+  if (fixture.billiardsTargets !== undefined && fixture.status !== "Bye") {
+    return <p className="mt-2 rounded-lg bg-teal-50 p-2 text-sm font-semibold text-teal-950">
+      {fixture.billiardsTargets
+        ? `Billiards targets · Home ${fixture.billiardsTargets.home} · Away ${fixture.billiardsTargets.away}`
+        : "Billiards points targets to be confirmed"}
+    </p>;
+  }
   const handicap = fixture.handicap;
   if (!handicap) return null;
   const { home, away, start } = handicap;
