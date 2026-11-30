@@ -22,6 +22,7 @@ export default function DrawBracket({ entrants, schedule }: { entrants: readonly
               <h2>{knockoutRoundLabel(index + 1, columns)}</h2>
               {date ? <p className={styles.bracketDate} title={date.label}>
                 {date.dateTime ? <time dateTime={date.dateTime} aria-label={date.label}>{date.shortLabel}</time> : date.shortLabel}
+                {date.matchNight ? <><br /><time dateTime={date.matchNight.dateTime} aria-label={date.matchNight.label}>{date.matchNight.shortLabel}</time></> : null}
               </p> : null}
             </div>
           );

@@ -1,7 +1,7 @@
 import { knockoutRoundLabel } from "./knockout-draw";
 
 type RoundDate = { dateTime?: string; label: string; shortLabel: string };
-export type OfficialDrawRound = RoundDate & { name: string };
+export type OfficialDrawRound = RoundDate & { name: string; matchNight?: RoundDate };
 
 const seasonSuffix = " - 2026/2027";
 // Before the draw, show the proposed bracket based on the current entry forecast.
@@ -24,7 +24,13 @@ const finals: RoundDate = {
   shortLabel: "Apr–May",
 };
 
-const deadlineDates = ["2027-03-28", "2027-03-07", "2027-02-07", "2027-01-10"];
+const februaryMatchNight: RoundDate = {
+  dateTime: "2027-02-04T19:30:00+00:00",
+  label: "Proposed match night · Thursday 4 February 2027 at 7:30 pm",
+  shortLabel: "4 Feb · 7:30 pm",
+};
+
+const deadlineDates = ["2027-04-04", "2027-03-07", "2027-02-07", "2027-01-10"];
 const longDate = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long", year: "numeric",
 });
@@ -42,19 +48,14 @@ export function officialDrawRoundSchedule(competitionName: string, actualRounds?
     const name = knockoutRoundLabel(index + 1, rounds);
     const beforeFinal = rounds - index - 1;
     if (!beforeFinal) return { name, ...finals };
-    if ((cup === "Hodge Cup (Triples)" && beforeFinal === 2) ||
-        (cup === "Mick White Memorial Cup" && beforeFinal === 1 && rounds === 2)) {
-      return {
-        name, dateTime: "2027-02-04T19:30:00+00:00",
-        label: "Proposed match night · Thursday 4 February 2027 at 7:30 pm",
-        shortLabel: "4 Feb · 7:30 pm",
-      };
-    }
+    if (cup === "Hodge Cup (Triples)" && beforeFinal === 2) return { name, ...februaryMatchNight };
+    const matchNight = cup === "Mick White Memorial Cup" && beforeFinal === 1 && rounds === 2
+      ? februaryMatchNight : undefined;
     const dateTime = deadlineDates[beforeFinal - 1];
     if (!dateTime) return { name, label: "Deadline to be announced", shortLabel: "TBA" };
     const date = new Date(dateTime);
     return {
-      name, dateTime,
+      name, dateTime, matchNight,
       label: `Play and submit by ${longDate.format(date)}`,
       shortLabel: `By ${shortDate.format(date)}`,
     };

@@ -465,8 +465,11 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           <details className={styles.proposedSchedule}>
             <summary>Proposed round dates</summary>
             <ul>
-              {broadcast.roundSchedule.map(({ name, label, dateTime }, index) => (
-                <li key={index}><strong>{name}</strong> · {dateTime ? <time dateTime={dateTime}>{label}</time> : label}</li>
+              {broadcast.roundSchedule.map(({ name, label, dateTime, matchNight }, index) => (
+                <li key={index}>
+                  <strong>{name}</strong> · {dateTime ? <time dateTime={dateTime}>{label}</time> : label}
+                  {matchNight ? <><br /><time dateTime={matchNight.dateTime}>{matchNight.label}</time></> : null}
+                </li>
               ))}
             </ul>
           </details>

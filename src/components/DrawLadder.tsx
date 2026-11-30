@@ -40,6 +40,7 @@ export default function DrawLadder({ entrants, schedule }: { entrants: readonly 
       {date ? (
         <p className={styles.ladderDate}>
           <strong>{label}</strong> · {date.dateTime ? <time dateTime={date.dateTime}>{date.label}</time> : date.label}
+          {date.matchNight ? <><br /><time dateTime={date.matchNight.dateTime}>{date.matchNight.label}</time></> : null}
         </p>
       ) : null}
       <ol className={styles.pairings} aria-label={label} start={visible[0].number}>
