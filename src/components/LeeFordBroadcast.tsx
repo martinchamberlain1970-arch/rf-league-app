@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import DrawBracket from "./DrawBracket";
 import DrawLadder from "./DrawLadder";
+import useOfficialDrawQueue from "@/components/useOfficialDrawQueue";
+import { nextOfficialDraw, officialDrawQueuePath } from "@/lib/official-draw-queue";
 import useAdminStatus from "@/components/useAdminStatus";
 import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
 import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, shouldAcceptDrawSnapshot, type PracticeBroadcast } from "@/lib/lee-ford-practice";
@@ -56,6 +58,17 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
   const allowed = official ? canManageLeagueRole(admin.role) : isSuperRole(admin.role);
   const started = Boolean(broadcast.players.length || broadcast.revealAt !== null);
   const revealing = broadcast.revealAt !== null || settling;
+  const fixturesPublished = official && Boolean(broadcast.published);
+  const { draws, error: queueError } = useOfficialDrawQueue(Boolean(admin.userId && allowed && fixturesPublished));
+  const nextDraw = draws ? nextOfficialDraw(draws, broadcast.id) : undefined;
+  const waitingForReplay = recordingActive || busy === "replay";
+
+  function allowNavigation(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (hasVideo && !broadcast.videoUrl && !window.confirm("This replay has not uploaded. Leave this draw without saving the recording?")) {
+      event.preventDefault();
+    }
+  }
+
 
   const saveReplay = useCallback(async (recording: PracticeVideo) => {
     if (!supabase) return;
@@ -173,6 +186,15 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
         {official && complete && !broadcast.published ? (
           <button className={styles.primary} type="button" disabled={Boolean(busy) || settling} onClick={() => void run("finish")}>Publish official fixtures</button>
         ) : null}
+        {fixturesPublished && waitingForReplay ? <button type="button" disabled>Next competition draw</button> : null}
+        {fixturesPublished && !waitingForReplay && nextDraw ? (
+          <Link className={styles.primary} href={`${officialDrawPath}/${nextDraw.id}/host`} onClick={allowNavigation}>
+            Next competition draw · {nextDraw.name}
+          </Link>
+        ) : null}
+        {official && (!broadcast.started || fixturesPublished) && !waitingForReplay ? (
+          <Link href={officialDrawQueuePath} onClick={allowNavigation}>Draw queue</Link>
+        ) : null}
         <button type="button" onClick={() => void copyLink()}>Copy audience link</button>
         <Link href={audiencePath} target="_blank" rel="noreferrer">Open audience view ↗</Link>
       </div>
@@ -184,6 +206,12 @@ function HostControls({ broadcast, onUpdate, stage, settling }: {
         : official && !broadcast.started ? "The audience link is ready to share. Start the draw here when you’re ready to go live."
         : started ? "The live recording must be made from the first reveal in this tab."
         : "Recording starts when you draw the first player.")}</p>
+      {fixturesPublished && waitingForReplay ? <p>Wait for the replay upload before moving on.</p> : null}
+      {fixturesPublished && !waitingForReplay && (queueError || (draws && !nextDraw)) ? (
+        <p>{queueError ? "Open the draw queue to check the remaining competitions."
+          : draws?.every(({ state }) => state === "published") ? "All official draws have been published."
+          : "No more draws are ready. Check the draw queue for any remaining competitions."}</p>
+      ) : null}
     </aside>
   );
 }

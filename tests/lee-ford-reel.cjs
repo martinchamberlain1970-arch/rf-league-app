@@ -200,3 +200,15 @@ test("doubles and triples fill the reel as separate name lines during and after 
     assert.equal(new Set(lines.map(([, y]) => y)).size, members.length);
   }
 });
+
+test("the next official draw skips published and blocked cups and wraps to the start", () => {
+  const { nextOfficialDraw } = load("src/lib/official-draw-queue.ts");
+  const ready = { id: "first", state: "ready" };
+  const blocked = { id: "second", state: "blocked" };
+  const published = { id: "third", state: "published" };
+  const resume = { id: "last", state: "in_progress" };
+  assert.equal(nextOfficialDraw([ready, blocked, published, resume], published.id), resume);
+  assert.equal(nextOfficialDraw([ready, blocked, published, resume], resume.id), ready);
+  assert.equal(nextOfficialDraw([ready, blocked, published], ready.id), undefined);
+  assert.equal(nextOfficialDraw([ready, blocked, published], "unknown"), ready);
+});

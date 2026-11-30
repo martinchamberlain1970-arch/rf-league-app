@@ -4,5 +4,5 @@ export const metadata = { title: "Host an official competition draw | Rack & Fra
 
 export default async function OfficialDrawHostPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <LeeFordBroadcast host competitionId={id} />;
+  return <LeeFordBroadcast key={id} host competitionId={id} />;
 }

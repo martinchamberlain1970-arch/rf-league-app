@@ -1,5 +1,6 @@
 "use client";
 
+import { officialDrawQueuePath } from "@/lib/official-draw-queue";
 import { loadLastLeagueFixture, semiFinalScheduleWarning } from "@/lib/competition-schedule";
 import { rankLeagueStandings } from "@/lib/league-standings";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -2048,7 +2049,10 @@ function EventsPageContent() {
             <section className="space-y-3">
             {admin.canManageLeague && tab === "open" ? (
               <section id="cup-schedule" className={`${cardBaseClass} scroll-mt-24`}>
-                <h2 className="text-lg font-bold text-slate-950">Competition schedule watch</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-slate-950">Competition schedule watch</h2>
+                  <Link href={officialDrawQueuePath} className="rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white">Open official draw queue</Link>
+                </div>
                 {cupScheduleError ? <p className="mt-1 text-sm text-slate-600">Schedule checks could not be loaded.</p>
                   : !cupSchedule ? <p className="mt-1 text-sm text-slate-600">Checking published draws…</p>
                   : cupWarnings.length ? <ul className="mt-2 space-y-2">{cupWarnings.map(({ cup, overdue, warning }) => (

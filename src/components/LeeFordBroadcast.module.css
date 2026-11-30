@@ -20,6 +20,7 @@
 .actions button:disabled { cursor:default; opacity:.6; }
 .drawButton { min-width:9.5rem; }
 .actions .primary { background:#f3d086; color:#162329; border-color:transparent; }
+.actions a.primary { display:inline-flex; align-items:center; min-height:44px; padding:7px 15px; border-radius:9px; font-weight:740; text-decoration:none; }
 .pairings { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; padding:0; margin:14px 0 0; list-style:none; }
 .pairings li { padding:11px 12px; min-width:0; background:#14222b; border-left:2px solid #4c8d7d; border-radius:7px; }
 .pairings li > p { margin:0 0 4px; }
