@@ -1,5 +1,6 @@
+import { usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { hamiltonTargets, usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
+import { hamiltonTargets } from "@/lib/hamilton-handicap";
 import { knockoutSize } from "@/lib/knockout-draw";
 
 export async function hamiltonTargetsForMatch(client: SupabaseClient, match: {

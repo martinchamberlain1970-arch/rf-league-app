@@ -1,11 +1,10 @@
-import { usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
 import { randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { entryRoster, knockoutBestOf, knockoutMatchFields, knockoutOpeningRound, knockoutSize } from "@/lib/knockout-draw";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { drawSnapshot, officialReplayBucket } from "@/lib/lee-ford-practice";
-import { entrantsRequired, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
+import { usesHamiltonEloTargets, entrantsRequired, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
 import { requireLeagueManager } from "@/lib/server-role";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;

@@ -1,6 +1,7 @@
 "use client";
 
-import { hamiltonWinner, usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
+import { usesHamiltonEloTargets } from "@/lib/public-competition-entry";
+import { hamiltonWinner } from "@/lib/hamilton-handicap";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";

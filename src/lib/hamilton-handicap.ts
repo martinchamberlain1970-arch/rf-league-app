@@ -1,10 +1,9 @@
-import { isHamiltonCompetitionName } from "@/lib/public-competition-entry";
-
-export const usesHamiltonEloTargets = (name: string) => isHamiltonCompetitionName(name) && name.endsWith(" - 2026/2027");
+import { hamiltonEloTargetBases } from "@/lib/public-competition-entry";
 
 export function hamiltonTargets(round: number, totalRounds: number, homeHandicap: number, awayHandicap: number) {
-  const multiplier = round >= Math.max(1, totalRounds - 1) ? 2 : 1;
-  return { home: (200 + homeHandicap) * multiplier, away: (200 + awayHandicap) * multiplier };
+  const stage = round >= Math.max(1, totalRounds - 1) ? "late" : "early";
+  const base = hamiltonEloTargetBases[stage];
+  return { home: base + homeHandicap, away: base + awayHandicap };
 }
 
 export function hamiltonWinner(homeScore: number, awayScore: number, targets: { home: number; away: number }) {

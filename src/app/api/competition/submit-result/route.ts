@@ -1,4 +1,5 @@
-import { hamiltonWinner, usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
+import { usesHamiltonEloTargets } from "@/lib/public-competition-entry";
+import { hamiltonWinner } from "@/lib/hamilton-handicap";
 import { hamiltonTargetsForMatch } from "@/lib/hamilton-handicap-server";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";

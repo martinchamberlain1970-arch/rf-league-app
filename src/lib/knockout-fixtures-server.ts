@@ -1,10 +1,10 @@
-import { hamiltonTargets, usesHamiltonEloTargets } from "@/lib/hamilton-handicap";
+import { hamiltonTargets } from "@/lib/hamilton-handicap";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { competitionDeadlineLabel, fixedCompetitionStarts, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
 import type { KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
-import { isAlberyCompetitionName, isHodgeCompetitionName, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
+import { usesHamiltonEloTargets, isAlberyCompetitionName, isHodgeCompetitionName, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
 import { scorecardMatchFields, scorecardSide, type ScorecardParticipants } from "@/lib/competition-scorecard-links";
 import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
 

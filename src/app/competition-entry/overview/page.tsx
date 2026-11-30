@@ -4,7 +4,7 @@ import { connection } from "next/server";
 import { competitionFixturesPath } from "@/lib/knockout-fixtures";
 import { competitionDeadlineLabel, competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
 import { knockoutBestOf, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
-import { competitionEntryFormat, entrantsRequired, isHamiltonCompetitionName, isMickWhiteCompetitionName, specialCompetitionScoring } from "@/lib/public-competition-entry";
+import { competitionEntryFormat, entrantsRequired, isMickWhiteCompetitionName, specialCompetitionScoring } from "@/lib/public-competition-entry";
 import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
 
 export const metadata = { title: "Cup entry totals | Rack & Frame" };
@@ -54,9 +54,7 @@ async function loadCompetitionCounts() {
     const format = competitionEntryFormat(competition);
     const final = knockoutBestOf(knockout_round_best_of, best_of, 1, 1);
     const semi = knockoutBestOf(knockout_round_best_of, best_of, 1, 2);
-    const scoring = isHamiltonCompetitionName(name)
-      ? "Handicapped billiards. Points targets will be confirmed before the draw."
-      : specialCompetitionScoring(name) ?? (best_of === semi && semi === final
+    const scoring = specialCompetitionScoring(name) ?? (best_of === semi && semi === final
         ? `Best of ${best_of} frames`
         : `Best of ${best_of} early · Best of ${semi} in the semi-finals · Best of ${final} in the final`);
     return {
