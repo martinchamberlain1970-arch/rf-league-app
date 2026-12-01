@@ -37,6 +37,9 @@ export default function LeagueInvoicesPage() {
   const [treasurerName, setTreasurerName] = useState("Ben Sizer");
   const [issueDate, setIssueDate] = useState(isoDate(new Date()));
   const [dueDate, setDueDate] = useState(() => { const date = new Date(); date.setDate(date.getDate() + 28); return isoDate(date); });
+  const [bankAccountName, setBankAccountName] = useState("");
+  const [bankSortCode, setBankSortCode] = useState("");
+  const [bankAccountNumber, setBankAccountNumber] = useState("");
   const [paymentInstructions, setPaymentInstructions] = useState("Please arrange payment with the League Treasurer. Include the invoice number as the payment reference.");
   const [teamFee, setTeamFee] = useState("30.00");
   const [individualFee, setIndividualFee] = useState("3.00");
@@ -95,6 +98,9 @@ export default function LeagueInvoicesPage() {
     issueDate,
     dueDate,
     paymentInstructions,
+    bankAccountName,
+    bankSortCode,
+    bankAccountNumber,
     seasonIds: selectedSeasonIds,
     competitionIds: selectedCompetitionIds,
     teamFeePence: Math.round(Number(teamFee) * 100),
@@ -157,6 +163,15 @@ export default function LeagueInvoicesPage() {
                 <label className="text-sm font-bold text-slate-700">Invoice date<input type="date" value={issueDate} onChange={(event) => setIssueDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label>
                 <label className="text-sm font-bold text-slate-700">Payment due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label>
               </div>
+              <fieldset className="mt-4 rounded-xl bg-slate-50 px-3 pb-3 sm:px-4">
+                <legend className="px-1 text-sm font-bold text-slate-800">Bank details for this invoice run</legend>
+                <p className="mt-1 text-sm text-slate-600">Enter all three fields to include bank transfer details on the invoices.</p>
+                <div className="mt-3 grid gap-3 md:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+                  <label className="text-sm font-bold text-slate-700">Account name<input value={bankAccountName} onChange={(event) => setBankAccountName(event.target.value)} maxLength={180} className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal" /></label>
+                  <label className="text-sm font-bold text-slate-700">Sort code<input value={bankSortCode} onChange={(event) => setBankSortCode(event.target.value)} inputMode="numeric" maxLength={12} placeholder="00-00-00" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal" /></label>
+                  <label className="text-sm font-bold text-slate-700">Account number<input value={bankAccountNumber} onChange={(event) => setBankAccountNumber(event.target.value)} inputMode="numeric" maxLength={16} placeholder="Eight digits" className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-normal" /></label>
+                </div>
+              </fieldset>
               <label className="mt-4 block text-sm font-bold text-slate-700">Payment instructions<textarea rows={3} value={paymentInstructions} onChange={(event) => setPaymentInstructions(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label>
             </details>
 

@@ -54,8 +54,11 @@ export default function PublicLeagueInvoicePage() {
       <div className="mx-auto max-w-4xl">
         <div className="mb-4 flex justify-end gap-3 print:hidden"><button type="button" onClick={() => window.print()} className="rounded-xl bg-teal-700 px-5 py-3 font-bold text-white">Print or save as PDF</button></div>
         <article className="min-h-[1080px] bg-white p-6 shadow-xl print:min-h-0 print:shadow-none sm:p-10">
-          <header className="flex flex-wrap items-start justify-between gap-6 border-b-4 border-teal-600 pb-6">
-            <div className="flex items-center gap-4"><Image src="/icons/rack-frame-icon-192-v2.png" alt="Rack & Frame League" width={80} height={80} className="h-20 w-20 rounded-2xl" /><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-teal-700">Rack &amp; Frame League</p><h1 className="mt-1 max-w-xl text-2xl font-black text-slate-950 sm:text-3xl">{batch.league_name}</h1></div></div>
+          <header className="flex flex-wrap items-start justify-between gap-6 border-b-4 border-red-800 pb-6">
+            <div className="flex items-center gap-4">
+              <Image src="/brand/gravesend-league-badge.jpg" alt="Gravesend and District Indoor Games League badge" width={80} height={80} loading="eager" className="h-20 w-20 shrink-0 object-contain" />
+              <h1 className="max-w-xl text-2xl font-black text-slate-950 sm:text-3xl">{batch.league_name}</h1>
+            </div>
             <div className="text-right"><p className="text-sm font-bold uppercase tracking-wide text-slate-500">Invoice</p><p className="text-xl font-black text-slate-950">{invoice.invoice_number}</p><span className={`mt-2 inline-block rounded-full px-3 py-1 text-xs font-bold uppercase ${invoice.status === "paid" ? "bg-emerald-100 text-emerald-800" : invoice.status === "cancelled" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-900"}`}>{invoice.status}</span></div>
           </header>
 
@@ -70,7 +73,7 @@ export default function PublicLeagueInvoicePage() {
             <table className="w-full border-collapse text-sm"><thead className="bg-slate-950 text-left text-white"><tr><th className="p-3">Description</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Rate</th><th className="p-3 text-right">Amount</th></tr></thead><tbody>{invoice.items.map((item, index) => <tr key={`${item.kind}-${index}`} className="border-b border-slate-100 align-top"><td className="p-3"><strong>{item.description}</strong><span className="mt-1 block text-xs text-slate-500">{item.detail}</span></td><td className="p-3 text-right">{item.quantity}</td><td className="p-3 text-right">{money(item.unitPence)}</td><td className="p-3 text-right font-bold">{money(item.totalPence)}</td></tr>)}</tbody><tfoot><tr className="bg-teal-50"><td colSpan={3} className="p-4 text-right text-lg font-black">Total due</td><td className="p-4 text-right text-2xl font-black text-teal-900">{money(invoice.total_pence)}</td></tr></tfoot></table>
           </section>
 
-          <section className="mt-8 rounded-2xl bg-slate-50 p-5"><h2 className="font-bold">Payment information</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{batch.payment_instructions?.trim() || `Please contact League Treasurer ${batch.treasurer_name} to arrange payment. Quote invoice ${invoice.invoice_number}.`}</p></section>
+          <section className="mt-8 rounded-2xl bg-slate-50 p-5 print:break-inside-avoid"><h2 className="font-bold">Payment information</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{batch.payment_instructions?.trim() || `Please contact League Treasurer ${batch.treasurer_name} to arrange payment. Quote invoice ${invoice.invoice_number}.`}</p></section>
 
           <footer className="mt-10 border-t border-slate-200 pt-5 text-center text-xs text-slate-500">Issued by {batch.league_name} · Treasurer: {batch.treasurer_name}</footer>
         </article>

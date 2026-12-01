@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { requireLeagueManager } from "@/lib/server-role";
 import { logServerAudit } from "@/lib/server-audit";
+import { invoicePaymentInstructions } from "@/lib/league-invoice-payment";
 import { buildLeagueInvoicePreview } from "@/lib/league-invoice";
 import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
 
@@ -76,6 +77,9 @@ type InvoiceRequest = {
   issueDate?: string;
   dueDate?: string;
   paymentInstructions?: string;
+  bankAccountName?: string;
+  bankSortCode?: string;
+  bankAccountNumber?: string;
   seasonIds?: string[];
   competitionIds?: string[];
   teamFeePence?: number;
@@ -88,7 +92,11 @@ function normalizedRequest(body: InvoiceRequest) {
   const dueDate = String(body.dueDate ?? "").trim();
   const leagueName = String(body.leagueName ?? "").trim().slice(0, 180);
   const treasurerName = String(body.treasurerName ?? "").trim().slice(0, 140);
-  const paymentInstructions = String(body.paymentInstructions ?? "").trim().slice(0, 2000);
+  const paymentInstructions = invoicePaymentInstructions(String(body.paymentInstructions ?? "").trim().slice(0, 2000), {
+    accountName: body.bankAccountName,
+    sortCode: body.bankSortCode,
+    accountNumber: body.bankAccountNumber,
+  });
   const seasonIds = Array.from(new Set((Array.isArray(body.seasonIds) ? body.seasonIds : []).map(String).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))).slice(0, 20);
   const competitionIds = Array.from(new Set((Array.isArray(body.competitionIds) ? body.competitionIds : []).map(String).filter((id) => /^[0-9a-f-]{36}$/i.test(id)))).slice(0, 100);
   const teamFeePence = Number(body.teamFeePence ?? 3000);
