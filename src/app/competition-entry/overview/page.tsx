@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
+import CompetitionEntryListDialog, { type CompetitionEntryLabel } from "@/components/CompetitionEntryListDialog";
 import { connection } from "next/server";
 import { competitionFixturesPath } from "@/lib/knockout-fixtures";
 import { competitionDeadlineLabel, competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
@@ -17,7 +18,17 @@ type EntryRow = {
   league_team_id: string | null;
   note: string | null;
 };
-type EntryLabel = { name: string; status: EntryRow["status"] };
+type Location = { id: string; name: string };
+
+function submittingTeam(entry: EntryRow) {
+  if (entry.league_team_id) return entry.league_team_id;
+  try {
+    const teamId: unknown = JSON.parse(entry.note ?? "{}")?.teamId;
+    return typeof teamId === "string" ? teamId : null;
+  } catch {
+    return null;
+  }
+}
 
 async function loadCompetitionCounts() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,7 +39,7 @@ async function loadCompetitionCounts() {
     global: { fetch: (input, init) => fetch(input, { ...init, next: { revalidate: 60 } }) },
   });
   const [seasons, competitions] = await Promise.all([
-    client.from("league_seasons").select("name").eq("is_active", true).eq("is_published", true),
+    client.from("league_seasons").select("id,name").eq("is_active", true).eq("is_published", true),
     client.from("competitions")
       .select("id,name,sport_type,match_mode,best_of,knockout_round_best_of,signup_open,signup_deadline")
       .eq("competition_format", "knockout").eq("is_archived", false).eq("is_completed", false).not("is_practice", "is", true)
@@ -65,27 +76,41 @@ async function loadCompetitionCounts() {
     const ids = isTeam
       ? entry.league_team_id ? [entry.league_team_id] : []
       : entry.player_id ? [...new Set(entryRoster({ ...entry, player_id: entry.player_id }))] : [];
-    return [{ entry, ids, isTeam, required: isTeam ? 1 : entrantsRequired(competition) }];
+    return [{ entry, ids, isTeam, teamId: submittingTeam(entry), required: isTeam ? 1 : entrantsRequired(competition) }];
   });
 
-  const lookupIds = (team: boolean) => [...new Set(rosters.filter(({ isTeam }) => isTeam === team).flatMap(({ ids }) => ids))];
+  const playerIds = [...new Set(rosters.filter(({ isTeam }) => !isTeam).flatMap(({ ids }) => ids))];
   const [players, teams] = await Promise.all([
-    fetchAllSupabasePagesByChunks<{ id: string; display_name: string | null; full_name: string | null }, string>(
-      lookupIds(false), (ids, from, to) => client.from("players").select("id,display_name,full_name").in("id", ids).order("id").range(from, to)),
-    fetchAllSupabasePagesByChunks<{ id: string; name: string }, string>(
-      lookupIds(true), (ids, from, to) => client.from("league_teams").select("id,name").in("id", ids).order("id").range(from, to)),
+    fetchAllSupabasePagesByChunks<{ id: string; display_name: string | null; full_name: string | null; location_id: string | null }, string>(
+      playerIds, (ids, from, to) => client.from("players").select("id,display_name,full_name,location_id").in("id", ids).order("id").range(from, to)),
+    fetchAllSupabasePages<{ id: string; name: string; location_id: string | null }>((from, to) =>
+      client.from("league_teams").select("id,name,location_id").in("season_id", seasons.data.map(({ id }) => id)).order("id").range(from, to)),
   ]);
   if (players.error || teams.error) throw new Error("Competition entries are unavailable.");
 
-  const playerNames = new Map((players.data ?? []).map((row) => [row.id, row.display_name?.trim() || row.full_name?.trim()]));
-  const teamNames = new Map((teams.data ?? []).map((row) => [row.id, row.name.trim()]));
-  const namesByCompetition = new Map<string, EntryLabel[]>();
-  for (const { entry, ids, isTeam, required } of rosters) {
-    const names = isTeam ? teamNames : playerNames;
-    const labels = ids.map((id) => names.get(id)).filter((name): name is string => Boolean(name));
+  const playersById = new Map((players.data ?? []).map((row) => [row.id, row]));
+  const teamsById = new Map((teams.data ?? []).map((row) => [row.id, row]));
+  const locationIds = [...new Set([...(players.data ?? []), ...(teams.data ?? [])]
+    .flatMap(({ location_id }) => location_id ? [location_id] : []))];
+  const locations = await fetchAllSupabasePagesByChunks<Location, string>(locationIds, (ids, from, to) =>
+    client.from("locations").select("id,name").in("id", ids).order("id").range(from, to));
+  if (locations.error) throw new Error("Competition clubs are unavailable.");
+
+  const clubsById = new Map((locations.data ?? []).map(({ id, name }) => [id, name.trim()]));
+  const namesByCompetition = new Map<string, CompetitionEntryLabel[]>();
+  for (const { entry, ids, isTeam, teamId, required } of rosters) {
+    const team = teamId ? teamsById.get(teamId) : undefined;
+    const labels = ids.map((id) => isTeam ? teamsById.get(id)?.name.trim()
+      : playersById.get(id)?.display_name?.trim() || playersById.get(id)?.full_name?.trim())
+      .filter((name): name is string => Boolean(name));
+    const playerClubs = [...new Set(ids.flatMap((id) => {
+      const club = clubsById.get(playersById.get(id)?.location_id ?? "");
+      return club ? [club] : [];
+    }))];
+    const club = clubsById.get(team?.location_id ?? "") || playerClubs.join(" / ") || null;
     const name = labels.length === required ? labels.join(" / ") : [...labels, "Entry details to be confirmed"].join(" · ");
     const list = namesByCompetition.get(entry.competition_id) ?? [];
-    list.push({ name, status: entry.status });
+    list.push({ name, club, status: entry.status });
     namesByCompetition.set(entry.competition_id, list);
   }
 
@@ -162,22 +187,12 @@ export default async function CompetitionEntriesOverview() {
                   </p>
                   <p className="mt-1 text-sm text-slate-700">{scoring}</p>
                   <p className="mt-3 text-xs text-slate-600">{open ? deadline ? `Entries close ${deadline} (UK time)` : "Entries open" : "Entries closed"}</p>
-                  {!open && entrants.length > 0 ? (
-                    <details className="mt-3 rounded-xl border border-slate-200 bg-slate-50">
-                      <summary className="cursor-pointer px-3 py-2 text-sm font-semibold text-teal-900">
-                        View {count} {entryUnit(size, count)}
-                      </summary>
-                      <ul className="divide-y divide-slate-200 border-t border-slate-200 px-3 text-sm">
-                        {entrants.map(({ name, status }, index) => (
-                          <li key={index} className="flex flex-wrap items-baseline justify-between gap-1 py-2">
-                            <span>{name}</span>
-                            {status === "pending" ? <span className="text-xs font-medium text-amber-800">Awaiting approval</span> : null}
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  ) : null}
-                  <Link href={`/official-draw/${id}`} className="mt-3 inline-block text-sm font-semibold text-teal-800 underline underline-offset-4">Watch live draw or replay</Link>
+                  <div className="mt-3 flex flex-wrap items-center gap-3">
+                    {!open && entrants.length ? (
+                      <CompetitionEntryListDialog name={name.replace(/\s-\s\d{4}\/\d{4}$/, "")} entries={entrants} />
+                    ) : null}
+                    <Link href={`/official-draw/${id}`} className="text-sm font-semibold text-teal-800 underline underline-offset-4">Watch live draw or replay</Link>
+                  </div>
                 </article>
               );
             })}
