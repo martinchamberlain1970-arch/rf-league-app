@@ -6,6 +6,7 @@ import RequireAuth from "@/components/RequireAuth";
 import ScreenHeader from "@/components/ScreenHeader";
 import MessageModal from "@/components/MessageModal";
 import useAdminStatus from "@/components/useAdminStatus";
+import { competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
 import { supabase } from "@/lib/supabase";
 import type { LeagueInvoicePreview, LeagueInvoicePreviewResult } from "@/lib/league-invoice";
 
@@ -106,7 +107,6 @@ export default function LeagueInvoicesPage() {
     try {
       const result = await request(payload("preview"));
       setPreview(result.preview as LeagueInvoicePreviewResult);
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Invoice preview failed.");
     } finally {
@@ -145,8 +145,12 @@ export default function LeagueInvoicesPage() {
           {admin.canManageLeague ? <>
             {migrationRequired ? <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-amber-950"><h2 className="font-bold">Invoice database setup required</h2><p className="mt-1 text-sm">Run <code>supabase/migrations/20260824_league_club_invoices.sql</code> in Supabase before generating invoices. Preview remains available.</p></section> : null}
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-bold text-slate-950">1. Invoice details</h2><p className="text-sm text-slate-600">These details appear on every club invoice in this run.</p></div><Link href="/league" className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-bold text-slate-700">Back to League Manager</Link></div>
+            <section className="rounded-2xl border border-teal-200 bg-teal-50 p-5 shadow-sm"><h2 className="text-xl font-bold">Review and generate</h2><p className="mt-1 text-sm text-slate-700">Refresh the live charges before generating a saved invoice for each club.</p><div className="mt-4 flex flex-wrap gap-3"><button type="button" disabled={Boolean(busy) || loading} onClick={() => void previewInvoices()} className="rounded-xl border border-teal-700 bg-white px-5 py-3 font-bold text-teal-800 disabled:opacity-50">{busy === "preview" ? "Refreshing summary…" : "Refresh entry summary"}</button><button type="button" disabled={Boolean(busy) || !preview || preview.blockers.length > 0 || migrationRequired} onClick={() => void generateInvoices()} className="rounded-xl bg-teal-700 px-5 py-3 font-bold text-white disabled:opacity-50">{busy === "generate" ? "Generating…" : "Generate club invoices"}</button></div></section>
+
+            {preview ? <InvoicePreviewSection preview={preview} /> : null}
+
+            <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <summary className="cursor-pointer font-bold text-slate-950">Invoice details</summary>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <label className="text-sm font-bold text-slate-700">League name<input value={leagueName} onChange={(event) => setLeagueName(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label>
                 <label className="text-sm font-bold text-slate-700">League Treasurer<input value={treasurerName} onChange={(event) => setTreasurerName(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label>
@@ -154,31 +158,27 @@ export default function LeagueInvoicesPage() {
                 <label className="text-sm font-bold text-slate-700">Payment due date<input type="date" value={dueDate} onChange={(event) => setDueDate(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label>
               </div>
               <label className="mt-4 block text-sm font-bold text-slate-700">Payment instructions<textarea rows={3} value={paymentInstructions} onChange={(event) => setPaymentInstructions(event.target.value)} className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal" /></label>
-            </section>
+            </details>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="text-xl font-bold text-slate-950">2. Fee schedule</h2>
+            <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <summary className="cursor-pointer font-bold text-slate-950">Fee schedule · {money(Number(teamFee) * 100)} per team · {money(Number(individualFee) * 100)} per player entry</summary>
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 <label className="rounded-xl bg-slate-50 p-4 text-sm font-bold">League team entry (£)<input type="number" min="0" step="0.01" value={teamFee} onChange={(event) => setTeamFee(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" /></label>
                 <label className="rounded-xl bg-slate-50 p-4 text-sm font-bold">Per person, other competitions (£)<input type="number" min="0" step="0.01" value={individualFee} onChange={(event) => setIndividualFee(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" /></label>
                 <label className="rounded-xl bg-slate-50 p-4 text-sm font-bold">Mick White team entry (£)<input type="number" min="0" step="0.01" value={mickWhiteFee} onChange={(event) => setMickWhiteFee(event.target.value)} className="mt-2 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-normal" /></label>
               </div>
-            </section>
+            </details>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="text-xl font-bold text-slate-950">3. Automatic entry sources</h2>
+            <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <summary className="cursor-pointer font-bold text-slate-950">Entry sources · {seasonIds.length} leagues · {competitionIds.length} competitions</summary>
               <p className="mt-1 text-sm text-slate-600">Rack &amp; Frame automatically includes every active league team and every current knockout competition. There are no team or competition boxes to tick.</p>
               <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div className="rounded-xl bg-slate-50 p-4"><h3 className="font-bold">Active leagues</h3><div className="mt-2 space-y-2">{seasons.filter((season) => seasonIds.includes(season.id)).map((season) => <div key={season.id} className="rounded-lg bg-white px-3 py-2 text-sm"><strong>{season.name}</strong><span className="ml-2 text-xs text-slate-500">{season.is_published ? "Published" : "Draft"}</span></div>)}</div></div>
-                <div className="rounded-xl bg-slate-50 p-4"><h3 className="font-bold">Current competitions</h3><p className="mt-1 text-xs text-slate-500">The summary updates as entries arrive and are approved.</p><div className="mt-2 max-h-72 space-y-2 overflow-y-auto">{competitions.filter((competition) => competitionIds.includes(competition.id)).map((competition) => { const counts = entryCountByCompetition.get(competition.id); return <div key={competition.id} className="rounded-lg bg-white px-3 py-2 text-sm"><strong>{competition.name}</strong><span className="block text-xs text-slate-500">{competition.signup_open ? "Accepting entries" : "Entries closed"} · {counts?.approved ?? 0} approved{counts?.pending ? ` · ${counts.pending} awaiting approval` : ""}</span></div>; })}</div></div>
+                <div className="rounded-xl bg-slate-50 p-4"><h3 className="font-bold">Current competitions</h3><p className="mt-1 text-xs text-slate-500">The summary updates as entries arrive and are approved.</p><div className="mt-2 max-h-72 space-y-2 overflow-y-auto">{competitions.filter((competition) => competitionIds.includes(competition.id)).map((competition) => { const counts = entryCountByCompetition.get(competition.id); return <div key={competition.id} className="rounded-lg bg-white px-3 py-2 text-sm"><strong>{competition.name}</strong><span className="block text-xs text-slate-500">{competition.signup_open && competitionEntriesOpen(competition.signup_deadline) ? "Accepting entries" : "Entries closed"} · {counts?.approved ?? 0} approved{counts?.pending ? ` · ${counts.pending} awaiting approval` : ""}</span></div>; })}</div></div>
               </div>
-            </section>
+            </details>
 
-            <section className="rounded-2xl border border-teal-200 bg-teal-50 p-5 shadow-sm"><h2 className="text-xl font-bold">4. Review and generate</h2><p className="mt-1 text-sm text-slate-700">The summary below is built from the live league and competition records. Refresh it at any time; generating invoices freezes the final values and creates shareable print/PDF pages.</p><div className="mt-4 flex flex-wrap gap-3"><button type="button" disabled={Boolean(busy) || loading} onClick={() => void previewInvoices()} className="rounded-xl border border-teal-700 bg-white px-5 py-3 font-bold text-teal-800 disabled:opacity-50">{busy === "preview" ? "Refreshing summary…" : "Refresh entry summary"}</button><button type="button" disabled={Boolean(busy) || !preview || preview.blockers.length > 0 || migrationRequired} onClick={() => void generateInvoices()} className="rounded-xl bg-teal-700 px-5 py-3 font-bold text-white disabled:opacity-50">{busy === "generate" ? "Generating…" : "Generate club invoices"}</button></div></section>
-
-            {preview ? <InvoicePreviewSection preview={preview} /> : null}
-
-            {batches.length ? <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><h2 className="text-xl font-bold">Generated invoice runs</h2><div className="mt-4 space-y-4">{batches.map((batch) => <article key={batch.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-2"><div><strong>{new Date(`${batch.issue_date}T12:00:00`).toLocaleDateString("en-GB", { dateStyle: "long" })}</strong><p className="text-xs text-slate-500">Treasurer: {batch.treasurer_name} · Due {new Date(`${batch.due_date}T12:00:00`).toLocaleDateString("en-GB")}</p></div><span className="font-bold">{money((invoicesByBatch.get(batch.id) ?? []).reduce((sum, invoice) => sum + invoice.total_pence, 0))}</span></div><div className="mt-3 flex flex-wrap gap-2">{(invoicesByBatch.get(batch.id) ?? []).map((invoice) => <Link key={invoice.id} href={`/league-invoice/${invoice.public_token}`} target="_blank" className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">{invoice.invoice_number} · {invoice.club_name} · {money(invoice.total_pence)}</Link>)}</div></article>)}</div></section> : null}
+            {batches.length ? <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><summary className="cursor-pointer font-bold text-slate-950">Generated invoice runs · {batches.length}</summary><div className="mt-4 space-y-4">{batches.map((batch) => <article key={batch.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-2"><div><strong>{new Date(`${batch.issue_date}T12:00:00`).toLocaleDateString("en-GB", { dateStyle: "long" })}</strong><p className="text-xs text-slate-500">Treasurer: {batch.treasurer_name} · Due {new Date(`${batch.due_date}T12:00:00`).toLocaleDateString("en-GB")}</p></div><span className="font-bold">{money((invoicesByBatch.get(batch.id) ?? []).reduce((sum, invoice) => sum + invoice.total_pence, 0))}</span></div><div className="mt-3 flex flex-wrap gap-2">{(invoicesByBatch.get(batch.id) ?? []).map((invoice) => <Link key={invoice.id} href={`/league-invoice/${invoice.public_token}`} target="_blank" className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">{invoice.invoice_number} · {invoice.club_name} · {money(invoice.total_pence)}</Link>)}</div></article>)}</div></details> : null}
           </> : null}
         </RequireAuth>
       </div>
@@ -191,13 +191,33 @@ function InvoicePreviewSection({ preview }: { preview: LeagueInvoicePreviewResul
     <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-wide text-teal-700">Live entry summary</p><h2 className="text-2xl font-black">{preview.totals.clubs} clubs · {preview.totals.teams} teams · {preview.totals.competitionEntries} approved competition entries</h2></div><p className="text-3xl font-black">{money(preview.totals.amountPence)}</p></div>
     {preview.blockers.length ? <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong>Summary in progress—invoice generation is currently locked</strong><ul className="mt-2 list-disc space-y-1 pl-5">{preview.blockers.map((blocker) => <li key={blocker}>{blocker}</li>)}</ul></div> : <p className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-900">Entries are closed and approved. The club invoices are ready to generate.</p>}
     {preview.warnings.length ? <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-950"><strong>Check before generation</strong><ul className="mt-2 list-disc pl-5">{preview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div> : null}
-    <div className="mt-5 overflow-x-auto rounded-2xl border border-slate-200">
-      <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-        <thead className="bg-slate-950 text-white"><tr><th className="px-4 py-3">Club</th><th className="px-4 py-3">League teams</th><th className="px-4 py-3">Competition entries recorded</th><th className="px-4 py-3 text-center">Awaiting approval</th><th className="px-4 py-3 text-right">Approved charges</th></tr></thead>
-        <tbody className="divide-y divide-slate-100">{preview.clubSummary.map((club) => <tr key={club.locationId} className="align-top"><td className="px-4 py-4 font-bold text-slate-950">{club.clubName}</td><td className="px-4 py-4"><span className="font-bold">{club.teamNames.length}</span><span className="mt-1 block max-w-xs text-xs text-slate-500">{club.teamNames.join(", ") || "No league teams"}</span></td><td className="min-w-80 px-4 py-4">{club.competitionEntries.length ? <div className="space-y-2">{club.competitionEntries.map((entry) => <div key={entry.entryId} className="rounded-lg bg-slate-50 p-2"><div className="flex flex-wrap items-center gap-2"><strong>{entry.competitionName}</strong><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${entry.status === "approved" ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"}`}>{entry.status === "approved" ? "Approved" : "Awaiting approval"}</span></div><p className="mt-1 text-xs text-slate-500">{entry.entrantNames.join(", ") || "Entrant name requires checking"}</p></div>)}</div> : <span className="text-slate-400">No competition entries yet</span>}</td><td className="px-4 py-4 text-center"><span className={`inline-flex min-w-8 justify-center rounded-full px-2 py-1 font-bold ${club.pendingCompetitionEntries ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"}`}>{club.pendingCompetitionEntries}</span></td><td className="px-4 py-4 text-right font-bold">{money(club.approvedChargesPence)}</td></tr>)}</tbody>
-      </table>
+    <div className="mt-4 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200">
+      {preview.clubSummary.map((club) => {
+        const invoice = preview.invoices.find((item) => item.locationId === club.locationId);
+        return (
+          <details key={club.locationId} className="bg-white">
+            <summary className="cursor-pointer px-4 py-3 text-slate-950 hover:bg-slate-50">
+              <span className="inline-flex w-[calc(100%_-_1.5rem)] flex-wrap items-baseline justify-between gap-x-4 gap-y-1 align-middle">
+                <span className="font-semibold">{club.clubName}</span>
+                <span className="font-bold">{money(club.approvedChargesPence)}</span>
+                <span className="w-full text-xs text-slate-600">
+                  {club.teamNames.length} league {club.teamNames.length === 1 ? "team" : "teams"} · {club.approvedCompetitionEntries} approved {club.approvedCompetitionEntries === 1 ? "entry" : "entries"}
+                  {club.pendingCompetitionEntries ? ` · ${club.pendingCompetitionEntries} awaiting approval` : ""}
+                </span>
+              </span>
+            </summary>
+            <div className="space-y-3 border-t border-slate-200 bg-slate-50 p-4">
+              {invoice ? <InvoicePreviewCard invoice={invoice} /> : <p className="text-sm text-slate-700">No approved charges.</p>}
+              {club.competitionEntries.filter((entry) => entry.status === "pending").map((entry) => (
+                <p key={entry.entryId} className="text-sm text-amber-900">
+                  <strong>{entry.competitionName}</strong> · {entry.entrantNames.join(", ") || "Entrant name requires checking"} · Awaiting approval
+                </p>
+              ))}
+            </div>
+          </details>
+        );
+      })}
     </div>
-    <details className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4"><summary className="cursor-pointer font-bold text-slate-800">Show full invoice previews</summary><div className="mt-4 grid gap-4 xl:grid-cols-2">{preview.invoices.map((invoice) => <InvoicePreviewCard key={invoice.locationId} invoice={invoice} />)}</div></details>
   </section>;
 }
 

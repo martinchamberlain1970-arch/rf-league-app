@@ -1,3 +1,5 @@
+import { competitionEntriesOpen } from "./fixed-competition-handicaps";
+
 export type InvoiceSeason = { id: string; name: string; is_active?: boolean | null; is_published?: boolean | null };
 export type InvoiceTeam = { id: string; season_id: string; location_id: string | null; name: string; is_active?: boolean | null };
 export type InvoiceLocation = { id: string; name: string };
@@ -171,7 +173,7 @@ export function buildLeagueInvoicePreview(input: BuildInvoicePreviewInput): Leag
   }
 
   const selectedCompetitions = input.competitions.filter((competition) => selectedCompetitionIds.has(competition.id));
-  const openCompetitionNames = selectedCompetitions.filter((competition) => competition.signup_open).map((competition) => competition.name);
+  const openCompetitionNames = selectedCompetitions.filter((competition) => competition.signup_open && competitionEntriesOpen(competition.signup_deadline)).map((competition) => competition.name);
   if (openCompetitionNames.length) blockers.push(`Close entries before generating invoices: ${openCompetitionNames.join(", ")}.`);
 
   const selectedEntries = input.entries.filter((entry) => selectedCompetitionIds.has(entry.competition_id));
