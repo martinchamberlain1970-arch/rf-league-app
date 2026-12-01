@@ -16,6 +16,7 @@ export type LeagueInvoiceItem = {
   unitPence: number;
   totalPence: number;
   sourceIds: string[];
+  entrantNames?: string[];
 };
 
 export type LeagueInvoicePreview = {
@@ -233,6 +234,7 @@ export function buildLeagueInvoicePreview(input: BuildInvoicePreviewInput): Leag
         kind: "individual_competition",
         description: competition.name,
         detail: entrantNames.join(", ") || "Individual entry",
+        entrantNames,
         quantity,
         unitPence: input.individualFeePence,
         totalPence: quantity * input.individualFeePence,
