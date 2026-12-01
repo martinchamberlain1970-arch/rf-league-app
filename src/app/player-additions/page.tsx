@@ -153,7 +153,7 @@ export default function PlayerAdditionsPage() {
 
           {!loading && isManager ? (
             <section className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-white to-indigo-50 p-5 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-bold text-slate-950">Awaiting league-officer review</h2><p className="mt-1 text-sm text-slate-600">Link to an existing club profile where appropriate, or leave “Create a new profile” selected.</p></div><span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-bold text-amber-900">{pendingRequests.length} pending</span></div>
+              <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-xl font-bold text-slate-950">Awaiting league-officer review</h2><p className="mt-1 text-sm text-slate-600">Select an existing club profile when available. For a player who has moved clubs, use Transfers in League Manager first.</p></div><span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-sm font-bold text-amber-900">{pendingRequests.length} pending</span></div>
               <div className="mt-4 space-y-3">
                 {pendingRequests.map((request) => {
                   const team = teamById.get(request.team_id);

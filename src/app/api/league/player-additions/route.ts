@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { canManageLeagueRole } from "@/lib/app-roles";
 import { normalizePlayerName } from "@/lib/player-name-match";
 import { resolveServerRole } from "@/lib/server-role";
@@ -23,6 +23,35 @@ function friendlyError(message: string) {
   return message.includes("league_player_addition_requests")
     ? "Player-addition requests are not installed yet. Run the latest Supabase migration, then reload this screen."
     : message;
+}
+
+async function duplicateDisplayNameMessage(
+  admin: SupabaseClient,
+  requestedName: string,
+  targetLocationId: string | null,
+) {
+  // Treat SQL LIKE wildcards in a person's name as literal characters.
+  const displayName = requestedName.replace(/[\\%_]/g, "\\$&");
+  const existing = await admin.from("players").select("location_id,is_archived")
+    .ilike("display_name", displayName).maybeSingle();
+  const profile = existing.data;
+  if (profile?.is_archived) {
+    return `An archived profile already uses the display name ${requestedName}. If this is the same player, restore their profile before approving the request. A different player needs a distinct display name.`;
+  }
+  if (profile && !targetLocationId) {
+    return `A profile for ${requestedName} already exists. Assign a club to the team before linking an existing player to this request.`;
+  }
+  if (profile && profile.location_id === targetLocationId) {
+    return `A profile for ${requestedName} already exists at this club. Refresh Player Additions and select their existing profile before approving.`;
+  }
+  if (profile) {
+    const club = profile.location_id
+      ? await admin.from("locations").select("name").eq("id", profile.location_id).maybeSingle()
+      : null;
+    const clubLabel = profile.location_id ? `at ${club?.data?.name ?? "another club"}` : "with no club assigned";
+    return `A profile for ${requestedName} already exists ${clubLabel}. If this is the same player, use Transfers in League Manager to update their club, then return here and approve using their existing profile. A different player needs a distinct display name.`;
+  }
+  return `The display name ${requestedName} is already in use. Check Players & teams for the existing profile before approving. A different player needs a distinct display name.`;
 }
 
 async function contextFor(req: NextRequest) {
@@ -182,8 +211,11 @@ export async function PATCH(req: NextRequest) {
     if (teamRes.error || !teamRes.data) throw new Error(teamRes.error?.message ?? "Team not found.");
     let playerId = selectedPlayerId;
     if (playerId) {
-      const playerRes = await admin.from("players").select("id,is_archived").eq("id", playerId).maybeSingle();
+      const playerRes = await admin.from("players").select("id,is_archived,location_id").eq("id", playerId).maybeSingle();
       if (playerRes.error || !playerRes.data || playerRes.data.is_archived) throw new Error(playerRes.error?.message ?? "Selected player profile is not available.");
+      if (playerRes.data.location_id !== teamRes.data.location_id) {
+        return NextResponse.json({ error: "The selected profile is registered outside this club. Use Transfers in League Manager to update their club, then refresh Player Additions and select their profile." }, { status: 409, headers: noStore });
+      }
     } else {
       const clubPlayersRes = teamRes.data.location_id
         ? await admin.from("players").select("id,full_name,display_name").eq("location_id", teamRes.data.location_id).eq("is_archived", false)
@@ -204,6 +236,10 @@ export async function PATCH(req: NextRequest) {
           is_archived: false,
           location_id: teamRes.data.location_id,
         }).select("id").single();
+        if (createRes.error?.code === "23505" && createRes.error.message.includes("players_display_name_lower_uniq")) {
+          const error = await duplicateDisplayNameMessage(admin, requestRow.requested_full_name, teamRes.data.location_id);
+          return NextResponse.json({ error }, { status: 409, headers: noStore });
+        }
         if (createRes.error) throw new Error(createRes.error.message);
         playerId = createRes.data.id;
       }
