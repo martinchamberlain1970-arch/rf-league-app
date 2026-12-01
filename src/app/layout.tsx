@@ -49,7 +49,7 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-capable" content="yes" />
       </head>
       <body className="antialiased">
-        <WebAppExperience appName="Rack & Frame League" />
+        <WebAppExperience />
         <AppDialogProvider>
           <Suspense fallback={null}>
             <GlobalProgress />
