@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
+import type { InvoiceTeamCharge } from "@/lib/invoice-team-breakdown";
 import type { LeagueInvoiceItem } from "@/lib/league-invoice";
 
 type InvoiceData = {
@@ -11,6 +12,7 @@ type InvoiceData = {
     club_name: string;
     recipient_names: string[];
     items: LeagueInvoiceItem[];
+    team_breakdown?: InvoiceTeamCharge[] | null;
     total_pence: number;
     status: "issued" | "paid" | "cancelled";
     issued_at: string;
@@ -105,6 +107,39 @@ export default function PublicLeagueInvoicePage() {
           <section className="mt-8 overflow-hidden rounded-2xl border border-slate-200 print:overflow-visible">
             <table className="w-full border-collapse text-sm"><thead className="bg-slate-950 text-left text-white"><tr><th className="p-3">Description</th><th className="p-3 text-right">Qty</th><th className="p-3 text-right">Rate</th><th className="p-3 text-right">Amount</th></tr></thead><tbody>{invoice.items.map((item, index) => <tr key={`${item.kind}-${index}`} className="border-b border-slate-100 align-top print:break-inside-avoid"><td className="p-3"><strong>{item.description}</strong><span className="mt-1 block text-xs text-slate-500">{item.detail}</span></td><td className="p-3 text-right">{item.quantity}</td><td className="p-3 text-right">{money(item.unitPence)}</td><td className="p-3 text-right font-bold">{money(item.totalPence)}</td></tr>)}</tbody><tfoot className="print:table-row-group"><tr className="bg-teal-50 print:break-inside-avoid"><td colSpan={3} className="p-4 text-right text-lg font-black">Total due</td><td className="p-4 text-right text-2xl font-black text-teal-900">{money(invoice.total_pence)}</td></tr></tfoot></table>
           </section>
+
+          {invoice.team_breakdown && invoice.team_breakdown.length > 0 ? (
+            <section className="mt-8" aria-labelledby="team-fees-title">
+              <div className="mb-3 print:break-after-avoid">
+                <h2 id="team-fees-title" className="font-bold">Fees by team</h2>
+                <p className="mt-1 text-sm text-slate-600">These amounts make up the club invoice total above.</p>
+              </div>
+              <div className="overflow-x-auto print:overflow-visible">
+                <table className="w-full border-collapse text-left text-sm">
+                  <thead className="bg-slate-100">
+                    <tr>
+                      <th scope="col" className="p-2 sm:p-3">Team</th>
+                      <th scope="col" className="p-2 text-right sm:p-3">League</th>
+                      <th scope="col" className="p-2 text-right sm:p-3">Team cup</th>
+                      <th scope="col" className="p-2 text-right sm:p-3">Player entries</th>
+                      <th scope="col" className="p-2 text-right sm:p-3">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {invoice.team_breakdown.map((team) => (
+                      <tr key={team.teamId ?? "unassigned"} className="border-b border-slate-200 print:break-inside-avoid">
+                        <th scope="row" className="p-2 font-semibold sm:p-3">{team.teamName}</th>
+                        <td className="p-2 text-right sm:p-3">{money(team.leaguePence)}</td>
+                        <td className="p-2 text-right sm:p-3">{money(team.teamCupPence)}</td>
+                        <td className="p-2 text-right sm:p-3">{money(team.playerPence)}</td>
+                        <td className="p-2 text-right font-bold sm:p-3">{money(team.leaguePence + team.teamCupPence + team.playerPence)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : null}
 
           <section className="mt-8 rounded-2xl bg-slate-50 p-5 print:break-inside-avoid"><h2 className="font-bold">Payment information</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{batch.payment_instructions?.trim() || `Please contact League Treasurer ${batch.treasurer_name} to arrange payment. Quote invoice ${invoice.invoice_number}.`}</p></section>
 

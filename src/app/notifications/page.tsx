@@ -214,7 +214,7 @@ export default function NotificationsPage() {
   const [pushBusy, setPushBusy] = useState(false);
   const [emailStatus, setEmailStatus] = useState<EmailNotificationStatus | null>(null);
   const [emailBusy, setEmailBusy] = useState(false);
-  const [workspaceView, setWorkspaceView] = useState<"inbox" | "settings">("inbox");
+  const [workspaceView, setWorkspaceView] = useState<"inbox" | "invoices" | "settings">("inbox");
   const [statusFilter, setStatusFilter] = useState("all");
   const [visibleLimit, setVisibleLimit] = useState(20);
 
@@ -239,6 +239,30 @@ export default function NotificationsPage() {
       }
     };
     void loadFixtureNotices();
+    return () => controller.abort();
+  }, [admin.userId]);
+
+  const [invoiceNotices, setInvoiceNotices] = useState<{ userId: string; rows: NotificationItem[] } | null>(null);
+  useEffect(() => {
+    const userId = admin.userId;
+    if (!userId) return;
+    const controller = new AbortController();
+    const loadInvoiceNotices = async () => {
+      try {
+        const session = await supabase?.auth.getSession();
+        const token = session?.data.session?.access_token;
+        if (!token || controller.signal.aborted) return;
+        const response = await fetch("/api/league/invoice-notices", {
+          headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, cache: "no-store",
+        });
+        if (!response.ok) throw new Error("Club invoice notifications could not be loaded.");
+        const payload = await response.json() as { rows: NotificationItem[] };
+        if (!controller.signal.aborted) setInvoiceNotices({ userId, rows: payload.rows });
+      } catch {
+        if (!controller.signal.aborted) setMessage("Club invoice notifications could not be loaded. Refresh to try again.");
+      }
+    };
+    void loadInvoiceNotices();
     return () => controller.abort();
   }, [admin.userId]);
 
@@ -448,6 +472,9 @@ export default function NotificationsPage() {
       for (const k of keys) next.add(k);
       return next;
     });
+    if (keys.some((key) => key.startsWith("league-invoice:"))) {
+      window.dispatchEvent(new Event("rf-invoice-notice-read"));
+    }
   };
 
   const loadLeagueFixtureLabels = async (rows: LeagueSubmissionRow[]) => {
@@ -1200,11 +1227,12 @@ export default function NotificationsPage() {
     load();
   }, [admin.loading, admin.isAdmin, admin.isSuper, admin.canManageLeague, admin.userId]);
 
+  const clubInvoices = invoiceNotices?.userId === admin.userId ? invoiceNotices : null;
   const visible = useMemo(
-    () => [...items, ...(fixtureNotices?.userId === admin.userId ? fixtureNotices?.rows ?? [] : [])]
+    () => [...items, ...(fixtureNotices?.userId === admin.userId ? fixtureNotices?.rows ?? [] : []), ...(clubInvoices?.rows ?? [])]
       .filter((n) => !dismissed.has(n.key) && !serverRead.has(n.key))
       .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)),
-    [items, fixtureNotices, admin.userId, dismissed, serverRead]
+    [items, fixtureNotices, clubInvoices, admin.userId, dismissed, serverRead]
   );
   const notificationStatuses = useMemo(
     () => Array.from(new Set(visible.map((n) => n.status))).sort(),
@@ -1239,16 +1267,28 @@ export default function NotificationsPage() {
                     ? "Operational notifications."
                     : "Your notifications."}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button type="button" onClick={() => setWorkspaceView("inbox")} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${workspaceView === "inbox" ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700"}`}>
                   Inbox ({visible.length})
                 </button>
+                {clubInvoices?.rows.length ? <button type="button" onClick={() => setWorkspaceView("invoices")} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${workspaceView === "invoices" ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700"}`}>
+                  Club invoices
+                </button> : null}
                 <button type="button" onClick={() => setWorkspaceView("settings")} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${workspaceView === "settings" ? "border-violet-700 bg-violet-700 text-white" : "border-slate-300 bg-white text-slate-700"}`}>
                   Settings
                 </button>
               </div>
             </div>
           </section>
+          {workspaceView === "invoices" && clubInvoices ? <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-bold">Club invoices</h2>
+            {clubInvoices.rows.map((invoice) => (
+              <Link key={invoice.key} href={invoice.href} className="block rounded-xl border border-slate-200 px-3 py-2 hover:bg-slate-50">
+                <p className="font-medium text-teal-800">{invoice.title}</p>
+                <p className="text-sm text-slate-600">{invoice.detail}</p>
+              </Link>
+            ))}
+          </section> : null}
           {workspaceView === "settings" ? <section className="space-y-5 rounded-2xl border border-violet-200 bg-violet-50 p-5 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div>
@@ -1335,8 +1375,8 @@ export default function NotificationsPage() {
               <button
                 type="button"
                 onClick={() => {
-                  const keys = items.map((n) => n.key);
-                  saveDismissed(new Set(keys));
+                  const keys = visible.map((n) => n.key);
+                  saveDismissed(new Set([...dismissed, ...keys]));
                   void markRead(keys);
                 }}
                 className="rounded-xl border border-slate-300 bg-white px-3 py-1 text-sm text-slate-700"
@@ -1349,7 +1389,7 @@ export default function NotificationsPage() {
               {filteredVisible.length === 0 ? <p className="text-sm text-slate-600">No notifications for this filter.</p> : null}
               {filteredVisible.slice(0, visibleLimit).map((n) => (
                 <div key={n.key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-gradient-to-br from-white via-white to-cyan-50 px-3 py-2">
-                  <Link href={n.href} className="min-w-[220px] flex-1">
+                  <Link href={n.href} onClick={() => { if (n.status === "invoice") void markRead([n.key]); }} className="min-w-[220px] flex-1">
                     <div className="mb-1 flex flex-wrap items-center gap-2">
                       <p className="font-medium text-slate-900">{n.title}</p>
                       <span className={`rounded-full border px-2 py-0.5 text-xs font-medium uppercase ${statusClass(n.status)}`}>

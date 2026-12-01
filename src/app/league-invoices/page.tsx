@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import RequireAuth from "@/components/RequireAuth";
 import ScreenHeader from "@/components/ScreenHeader";
+import InvoiceCaptainNotices from "@/components/InvoiceCaptainNotices";
 import MessageModal from "@/components/MessageModal";
 import useAdminStatus from "@/components/useAdminStatus";
 import { competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
@@ -193,7 +194,7 @@ export default function LeagueInvoicesPage() {
               </div>
             </details>
 
-            {batches.length ? <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><summary className="cursor-pointer font-bold text-slate-950">Generated invoice runs · {batches.length}</summary><div className="mt-4 space-y-4">{batches.map((batch) => <article key={batch.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-2"><div><strong>{new Date(`${batch.issue_date}T12:00:00`).toLocaleDateString("en-GB", { dateStyle: "long" })}</strong><p className="text-xs text-slate-500">Treasurer: {batch.treasurer_name} · Due {new Date(`${batch.due_date}T12:00:00`).toLocaleDateString("en-GB")}</p></div><span className="font-bold">{money((invoicesByBatch.get(batch.id) ?? []).reduce((sum, invoice) => sum + invoice.total_pence, 0))}</span></div><div className="mt-3 flex flex-wrap gap-2">{(invoicesByBatch.get(batch.id) ?? []).map((invoice) => <Link key={invoice.id} href={`/league-invoice/${invoice.public_token}`} target="_blank" className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">{invoice.invoice_number} · {invoice.club_name} · {money(invoice.total_pence)}</Link>)}</div></article>)}</div></details> : null}
+            {batches.length ? <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><summary className="cursor-pointer font-bold text-slate-950">Generated invoice runs · {batches.length}</summary><div className="mt-4 space-y-4">{batches.map((batch) => <article key={batch.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-2"><div><strong>{new Date(`${batch.issue_date}T12:00:00`).toLocaleDateString("en-GB", { dateStyle: "long" })}</strong><p className="text-xs text-slate-500">Treasurer: {batch.treasurer_name} · Due {new Date(`${batch.due_date}T12:00:00`).toLocaleDateString("en-GB")}</p></div><span className="font-bold">{money((invoicesByBatch.get(batch.id) ?? []).reduce((sum, invoice) => sum + invoice.total_pence, 0))}</span></div><div className="mt-3 flex flex-wrap gap-2">{(invoicesByBatch.get(batch.id) ?? []).map((invoice) => <Link key={invoice.id} href={`/league-invoice/${invoice.public_token}`} target="_blank" className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">{invoice.invoice_number} · {invoice.club_name} · {money(invoice.total_pence)}</Link>)}</div><InvoiceCaptainNotices batchId={batch.id} /></article>)}</div></details> : null}
           </> : null}
         </RequireAuth>
       </div>

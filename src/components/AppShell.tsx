@@ -280,6 +280,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [isCaptain, setIsCaptain] = useState(false);
   const [isMatchScorer, setIsMatchScorer] = useState(false);
   const [teamNames, setTeamNames] = useState<string[]>([]);
+  const [invoiceUnread, setInvoiceUnread] = useState<{ userId: string; count: number } | null>(null);
   const [guard, setGuard] = useState({ enabled: false, message: "You have unsaved changes. Leave this screen?" });
   const [pendingAction, setPendingAction] = useState<{ type: "href"; href: string } | { type: "back" } | null>(null);
 
@@ -350,6 +351,36 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       active = false;
     };
   }, [admin.userId, canManageLeague, enabled, isAdministrator]);
+
+  const userId = admin.userId;
+  useEffect(() => {
+    if (!userId || !enabled || (!isCaptain && !canManageLeague)) return;
+    const controller = new AbortController();
+    const loadInvoiceCount = async () => {
+      try {
+        const session = await supabase?.auth.getSession();
+        const token = session?.data.session?.access_token;
+        if (!token || controller.signal.aborted) return;
+        const response = await fetch("/api/league/invoice-notices?unread=1", {
+          headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, cache: "no-store",
+        });
+        if (!response.ok) return;
+        const data = await response.json() as { unread: number };
+        if (!controller.signal.aborted) setInvoiceUnread({ userId, count: data.unread });
+      } catch {
+        // The full inbox reports an error if notifications cannot be loaded.
+      }
+    };
+    void loadInvoiceCount();
+    window.addEventListener("focus", loadInvoiceCount);
+    window.addEventListener("rf-invoice-notice-read", loadInvoiceCount);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", loadInvoiceCount);
+      window.removeEventListener("rf-invoice-notice-read", loadInvoiceCount);
+    };
+  }, [userId, enabled, isCaptain, canManageLeague]);
+  const hasUnreadInvoice = invoiceUnread?.userId === userId && (invoiceUnread?.count ?? 0) > 0;
 
   useEffect(() => {
     setMobileOpen(false);
@@ -459,7 +490,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
               <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-teal-700">Home / {details.group}</p>
               <p className="truncate text-sm font-black text-slate-950 sm:text-base">{details.label}</p>
             </div>
-            <Link href="/notifications" className="grid h-10 w-10 place-items-center rounded-lg border border-slate-200 bg-white text-sm hover:border-teal-300 hover:bg-teal-50" aria-label="Notifications"><NavigationIcon name="bell" /></Link>
+            <Link href="/notifications" className="relative grid h-10 w-10 place-items-center rounded-lg border border-slate-200 bg-white text-sm hover:border-teal-300 hover:bg-teal-50" aria-label={hasUnreadInvoice ? "Notifications · unread club invoice" : "Notifications"}>
+              <NavigationIcon name="bell" />
+              {hasUnreadInvoice ? <span className="absolute right-1.5 top-1.5 h-2.5 w-2.5 rounded-full border border-white bg-teal-600" aria-hidden="true" /> : null}
+            </Link>
             <div className="hidden text-right md:block">
               <p className="text-xs font-bold text-slate-900">{roleLabel}</p>
               {teamNames.length > 0 ? <p className="max-w-52 truncate text-[11px] text-slate-500">{teamNames.join(", ")}</p> : null}

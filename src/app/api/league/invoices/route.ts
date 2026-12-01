@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { requireLeagueManager } from "@/lib/server-role";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { authorizeLeagueInvoice } from "@/lib/league-invoice-auth";
+import { buildInvoiceTeamBreakdown } from "@/lib/invoice-team-breakdown";
 import { logServerAudit } from "@/lib/server-audit";
 import { invoicePaymentInstructions } from "@/lib/league-invoice-payment";
 import { buildLeagueInvoicePreview } from "@/lib/league-invoice";
@@ -8,22 +9,7 @@ import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
 
 export const dynamic = "force-dynamic";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const noStore = { "Cache-Control": "no-store, max-age=0" };
-
-async function authorize(req: NextRequest) {
-  if (!supabaseUrl || !supabaseAnonKey || !serviceRoleKey) throw new Error("SERVER_NOT_CONFIGURED");
-  const token = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
-  if (!token) throw new Error("UNAUTHORIZED");
-  const authClient = createClient(supabaseUrl, supabaseAnonKey, { global: { headers: { Authorization: `Bearer ${token}` } } });
-  const authRes = await authClient.auth.getUser(token);
-  if (authRes.error || !authRes.data.user) throw new Error("UNAUTHORIZED");
-  const adminClient = createClient(supabaseUrl, serviceRoleKey);
-  await requireLeagueManager(adminClient, authRes.data.user);
-  return { adminClient, user: authRes.data.user };
-}
 
 function responseForError(error: unknown) {
   const message = error instanceof Error ? error.message : "Unknown error";
@@ -115,7 +101,7 @@ function normalizedRequest(body: InvoiceRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const { adminClient } = await authorize(req);
+    const { adminClient } = await authorizeLeagueInvoice(req);
     const [data, batchesRes, invoicesRes] = await Promise.all([
       loadBillingData(adminClient),
       adminClient.from("league_invoice_batches").select("id,league_name,treasurer_name,issue_date,due_date,created_at").order("created_at", { ascending: false }).limit(20),
@@ -142,7 +128,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { adminClient, user } = await authorize(req);
+    const { adminClient, user } = await authorizeLeagueInvoice(req);
     const body = (await req.json().catch(() => ({}))) as InvoiceRequest;
     const values = normalizedRequest(body);
     const data = await loadBillingData(adminClient);
@@ -191,6 +177,14 @@ export async function POST(req: NextRequest) {
           club_name: invoice.clubName,
           recipient_names: invoice.recipientNames,
           items: invoice.items,
+          team_breakdown: buildInvoiceTeamBreakdown({
+            items: invoice.items,
+            teams: data.teams.filter((team) => team.location_id === invoice.locationId && team.is_active !== false &&
+              (values.seasonIds.length ? values.seasonIds.includes(team.season_id) : data.seasons.some((season) => season.id === team.season_id && season.is_active))),
+            members: data.members,
+            players: data.players,
+            entries: data.entries,
+          }),
           total_pence: invoice.totalPence,
           status: "issued",
         };
