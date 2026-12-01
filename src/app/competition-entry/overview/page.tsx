@@ -101,7 +101,7 @@ async function loadCompetitionCounts() {
   for (const { entry, ids, isTeam, teamId, required } of rosters) {
     const team = teamId ? teamsById.get(teamId) : undefined;
     const labels = ids.map((id) => isTeam ? teamsById.get(id)?.name.trim()
-      : playersById.get(id)?.display_name?.trim() || playersById.get(id)?.full_name?.trim())
+      : playersById.get(id)?.full_name?.trim() || playersById.get(id)?.display_name?.trim())
       .filter((name): name is string => Boolean(name));
     const playerClubs = [...new Set(ids.flatMap((id) => {
       const club = clubsById.get(playersById.get(id)?.location_id ?? "");
