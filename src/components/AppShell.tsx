@@ -158,7 +158,7 @@ function itemMatchesPath(pathname: string, currentSearch: string, href: string) 
 }
 
 function pageDetails(pathname: string, currentSearch: string, groups: NavigationGroup[]) {
-  if (pathname === "/") return { group: "Home", label: "Dashboard" };
+  if (pathname === "/dashboard" || pathname === "/") return { group: "Home", label: "Dashboard" };
   for (const group of groups) {
     const item = group.items.find((candidate) => itemMatchesPath(pathname, currentSearch, candidate.href));
     if (item) return { group: group.label, label: item.label };
@@ -183,6 +183,7 @@ export function NavigationContent({
   onNavigate: (href: string, event: React.MouseEvent<HTMLAnchorElement>) => void;
   onSignOut: () => void;
 }) {
+  const isDashboard = pathname === "/dashboard" || pathname === "/";
   const activeGroupLabel = groups.find((group) => group.items.some((item) => itemMatchesPath(pathname, currentSearch, item.href)))?.label;
   const [expandedGroups, setExpandedGroups] = useState<string[]>(() => activeGroupLabel ? [activeGroupLabel] : [groups[0]?.label].filter(Boolean));
 
@@ -194,7 +195,7 @@ export function NavigationContent({
   return (
     <div className="flex h-full min-h-0 flex-col bg-gradient-to-b from-[#102a3b] via-[#0b1730] to-[#081323] text-white">
       <div className="border-b border-white/10 px-5 py-6 pr-16 lg:pr-5">
-        <Link href="/" onClick={(event) => onNavigate("/", event)} className="flex items-center gap-3">
+        <Link href="/dashboard" onClick={(event) => onNavigate("/dashboard", event)} className="flex items-center gap-3">
           <Image src="/icons/rack-frame-icon-192-v2.png" alt="Rack & Frame" width={44} height={44} priority className="h-11 w-11 rounded-xl shadow-lg shadow-cyan-950/30 ring-1 ring-white/15" />
           <span>
             <span className="block text-sm font-black tracking-wide">Rack &amp; Frame</span>
@@ -205,10 +206,10 @@ export function NavigationContent({
 
       <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-4" aria-label="Main navigation">
         <Link
-          href="/"
-          onClick={(event) => onNavigate("/", event)}
-          aria-current={pathname === "/" ? "page" : undefined}
-          className={`mb-5 flex min-h-12 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-bold ${pathname === "/" ? "bg-gradient-to-r from-teal-200 to-cyan-200 text-[#0b1730] shadow-lg shadow-teal-950/30" : "text-slate-200 hover:bg-white/10"}`}
+          href="/dashboard"
+          onClick={(event) => onNavigate("/dashboard", event)}
+          aria-current={isDashboard ? "page" : undefined}
+          className={`mb-5 flex min-h-12 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-bold ${isDashboard ? "bg-gradient-to-r from-teal-200 to-cyan-200 text-[#0b1730] shadow-lg shadow-teal-950/30" : "text-slate-200 hover:bg-white/10"}`}
         >
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-black/10"><NavigationIcon name="home" /></span>
           Dashboard

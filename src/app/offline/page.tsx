@@ -14,7 +14,7 @@ export default function OfflinePage() {
           Rack & Frame needs a connection to load current fixtures and safely submit results. Your league data has not been replaced with an old cached copy.
         </p>
         <Link
-          href="/"
+          href="/dashboard"
           className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white"
         >
           Try again

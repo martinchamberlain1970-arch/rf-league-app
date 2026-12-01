@@ -500,7 +500,7 @@ export default function QuickMatchPage() {
           onCancel={() => {
             setCreateConfirmOpen(false);
             setInfoModal({ title: "Not Saved", description: "Details will not be saved." });
-            router.push("/");
+            router.push("/dashboard");
           }}
           onConfirm={async () => {
             setCreateConfirmOpen(false);

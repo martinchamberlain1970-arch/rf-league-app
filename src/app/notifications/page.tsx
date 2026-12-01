@@ -1017,7 +1017,7 @@ export default function NotificationsPage() {
             title: `Admin access request ${r.status}`,
             detail: "Open your profile",
             created_at: r.created_at,
-            href: "/",
+            href: "/dashboard",
             status: r.status,
           });
         });

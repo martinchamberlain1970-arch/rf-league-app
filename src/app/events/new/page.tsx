@@ -855,7 +855,7 @@ export default function NewEventPage() {
           onCancel={() => {
             setCreateConfirmOpen(false);
             setInfoModal({ title: "Not Saved", description: "Details will not be saved." });
-            router.push("/");
+            router.push("/dashboard");
           }}
           onConfirm={async () => {
             setCreateConfirmOpen(false);

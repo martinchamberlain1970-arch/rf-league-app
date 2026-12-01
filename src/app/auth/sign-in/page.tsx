@@ -11,12 +11,14 @@ import { isAdministratorRole } from "@/lib/app-roles";
 
 function readNextPath(): string {
   const raw = new URLSearchParams(window.location.search).get("next");
-  if (!raw?.startsWith("/")) return "/";
+  if (!raw?.startsWith("/")) return "/dashboard";
   try {
     const destination = new URL(raw, window.location.origin);
-    return destination.origin === window.location.origin ? destination.pathname + destination.search + destination.hash : "/";
+    if (destination.origin !== window.location.origin) return "/dashboard";
+    const pathname = destination.pathname === "/" ? "/dashboard" : destination.pathname;
+    return pathname + destination.search + destination.hash;
   } catch {
-    return "/";
+    return "/dashboard";
   }
 }
 

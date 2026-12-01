@@ -65,7 +65,7 @@ function WelcomePageInner() {
         ?? "";
       const isOwnerEmail = Boolean(ownerEmail && user.email?.trim().toLowerCase() === ownerEmail);
       if (!linkedPlayerId && (isOwnerEmail || isAdministratorRole(appUserRes.data?.role))) {
-        router.replace("/");
+        router.replace("/dashboard");
         return;
       }
       if (linkedPlayerId) {
@@ -206,7 +206,7 @@ function WelcomePageInner() {
                     </Link>
                   ) : null}
                   {linkedPlayer ? (
-                    <Link href="/" className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white">
+                    <Link href="/dashboard" className="rounded-lg bg-teal-700 px-3 py-2 text-sm font-medium text-white">
                       Go to dashboard
                     </Link>
                   ) : null}

@@ -60,7 +60,7 @@ export default function ScreenHeader({
                 eyebrow ? <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-teal-700">{eyebrow}</p> : null
               ) : (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
-                  <Link href="/" className="hover:text-teal-700">Home</Link>
+                  <Link href="/dashboard" className="hover:text-teal-700">Home</Link>
                   <span aria-hidden="true">/</span>
                   {eyebrow ? <span className="uppercase tracking-wide text-teal-700">{eyebrow}</span> : <span>Workspace</span>}
                 </div>
