@@ -9,6 +9,7 @@ const entrantSeparator = " / ";
 export const reelCenter = 263;
 
 const reelSpeed = 0.0055;
+const reelTipOffset = 0.46;
 export const reelTipReturnDuration = 480;
 export const finalNameHoldMs = 1_200;
 
@@ -19,25 +20,24 @@ export function practiceReelOffset(elapsed: number) {
 export function practiceReelLanding(players: readonly string[], from: number, winner: string, pool: readonly string[] = practicePlayers) {
   const remaining = pool.filter((player) => !players.includes(player));
   const index = remaining.findIndex((player) => player === winner);
-  if (index < 0) return { target: from, duration: 0 };
+  if (index < 0) return { target: from, brakingTarget: from, duration: 0, exponent: 2 };
   const target = index + Math.ceil((from + 0.7 - index) / remaining.length) * remaining.length;
-  // Begin braking at the same speed as the moving reel and finish at rest.
-  const duration = Math.min(3_600, 2 * (target - from) / reelSpeed);
-  return { target, duration };
+  const tip = remaining.length > 2 && (pool.indexOf(winner) + players.length) % 3 === 0;
+  const brakingTarget = target + (tip ? reelTipOffset : 0);
+  const travelTime = (brakingTarget - from) / reelSpeed;
+  const duration = Math.min(2 * travelTime, Math.max(3_600, 1.35 * travelTime));
+  // Match the rolling speed at the handoff and decelerate all the way to the stop.
+  return { target, brakingTarget, duration, exponent: duration / travelTime };
 }
 
-export function practiceReelBrakingOffset(from: number, target: number, progress: number) {
+export function practiceReelBrakingOffset(from: number, landing: ReturnType<typeof practiceReelLanding>, progress: number) {
   const elapsed = Math.min(1, Math.max(0, progress));
-  return from + (target - from) * (1 - (1 - elapsed) ** 2);
-}
-
-export function reelTipsForward(pool: readonly string[], winner: string, drawn: number) {
-  return pool.length - drawn > 2 && (pool.indexOf(winner) + drawn) % 3 === 0;
+  return landing.brakingTarget - (landing.brakingTarget - from) * (1 - elapsed) ** landing.exponent;
 }
 
 export function practiceReelTipReturn(target: number, progress: number) {
   const elapsed = Math.min(1, Math.max(0, progress));
-  return target + 0.46 * (1 + Math.cos(Math.PI * elapsed)) / 2;
+  return target + reelTipOffset * (1 + Math.cos(Math.PI * elapsed)) / 2;
 }
 
 export function stagePairings(players: readonly string[], total: number) {

@@ -11,7 +11,7 @@ import { canManageLeagueRole, isSuperRole } from "@/lib/app-roles";
 import { officialDrawApi, officialDrawPath, officialReplayBucket, practiceDrawApi, practiceDrawPath, practicePlayers, practicePollDelay, practiceReplayBucket, practiceReplayLimitMb, privatePracticeMediaBucket, privatePracticeReplayLimitMb, shouldAcceptDrawSnapshot, type PracticeBroadcast } from "@/lib/lee-ford-practice";
 import { createRehearsalVoice } from "@/lib/lee-ford-voice";
 import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-replay";
-import { finalNameHoldMs, paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, drawRevealCaption, stagePairings, reelTipReturnDuration, reelTipsForward, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
+import { finalNameHoldMs, paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, drawRevealCaption, stagePairings, reelTipReturnDuration, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
 
@@ -465,9 +465,9 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
         }
       };
       if (previous && previous.id === broadcast?.id && players.length < pool.length && players.length === previous.players.length + 1 && winner && !reduced) {
-        const { target, duration: brakingDuration } = practiceReelLanding(previous.players, previous.offset, winner, pool);
-        const tip = reelTipsForward(pool, winner, previous.players.length);
-        const settleDuration = tip ? reelTipReturnDuration : 0;
+        const landing = practiceReelLanding(previous.players, previous.offset, winner, pool);
+        const { target, brakingTarget, duration: brakingDuration } = landing;
+        const settleDuration = brakingTarget > target ? reelTipReturnDuration : 0;
         const land = () => {
           const elapsed = performance.now() - started;
           if (elapsed >= brakingDuration + settleDuration) {
@@ -478,7 +478,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
             return;
           }
           const offset = elapsed < brakingDuration
-            ? practiceReelBrakingOffset(previous.offset, target + (tip ? 0.46 : 0), elapsed / brakingDuration)
+            ? practiceReelBrakingOffset(previous.offset, landing, elapsed / brakingDuration)
             : practiceReelTipReturn(target, (elapsed - brakingDuration) / settleDuration);
           paintPracticeStage(context, previous.players, offset, false, undefined, pool, title);
           animation = requestAnimationFrame(land);
