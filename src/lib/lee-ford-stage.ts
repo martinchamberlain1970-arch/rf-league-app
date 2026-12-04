@@ -1,4 +1,4 @@
-import { knockoutOpeningRound } from "./knockout-draw";
+import { knockoutOpeningRound, knockoutSize } from "./knockout-draw";
 import { practicePlayers } from "./lee-ford-practice";
 
 export const stageWidth = 960;
@@ -12,6 +12,11 @@ const reelSpeed = 0.0055;
 const reelTipOffset = 0.46;
 export const reelTipReturnDuration = 480;
 export const finalNameHoldMs = 1_200;
+
+export function rehearsalPauseAfterReveal(total: number, revealed: number) {
+  const matchSlotsFilled = revealed - knockoutSize(total).byes;
+  return matchSlotsFilled > 0 && matchSlotsFilled % 2 === 0 ? 4_000 : 2_000;
+}
 
 export function practiceReelOffset(elapsed: number) {
   return Math.max(0, elapsed) * reelSpeed;

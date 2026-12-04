@@ -2,12 +2,19 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 
-const stage = { exports: {} };
-const { outputText } = ts.transpileModule(readFileSync("src/lib/lee-ford-stage.ts", "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS },
-});
-new Function("require", "module", "exports", outputText)(() => ({}), stage, stage.exports);
-const { practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn } = stage.exports;
+function loadModule(path, dependencies = {}) {
+  const loaded = { exports: {} };
+  const { outputText } = ts.transpileModule(readFileSync(path, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  });
+  new Function("require", "module", "exports", outputText)((name) => dependencies[name], loaded, loaded.exports);
+  return loaded.exports;
+}
+
+const knockout = loadModule("src/lib/knockout-draw.ts");
+const {
+  practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, rehearsalPauseAfterReveal,
+} = loadModule("src/lib/lee-ford-stage.ts", { "./knockout-draw": knockout });
 
 const speed = practiceReelOffset(1);
 for (const count of [2, 8, 23, 29, 32]) {
@@ -40,3 +47,11 @@ for (const count of [2, 8, 23, 29, 32]) {
 }
 
 console.log("PASS: the reel starts braking at rolling speed and decelerates to each selected entrant.");
+
+// On a 29-entry draw, the three byes are followed by thirteen Home/Away pairs.
+assert.deepEqual(
+  Array.from({ length: 29 }, (_, index) => rehearsalPauseAfterReveal(29, index + 1)),
+  [2_000, 2_000, 2_000, ...Array.from({ length: 13 }, () => [2_000, 4_000]).flat()],
+);
+assert.deepEqual([1, 2, 3, 4].map((count) => rehearsalPauseAfterReveal(4, count)), [2_000, 4_000, 2_000, 4_000]);
+console.log("PASS: rehearsal holds for two seconds after byes and Home reveals and four after completed matches.");

@@ -22,6 +22,9 @@ export function createRehearsalVoice() {
         clips.set(name, await context.decodeAudioData(bytes.buffer));
       }));
     },
+    durationMs(name: string) {
+      return (clips.get(name)?.duration ?? 0) * 1_000;
+    },
     play(name: string) {
       const buffer = clips.get(name);
       if (!buffer || context.state !== "running") return;
