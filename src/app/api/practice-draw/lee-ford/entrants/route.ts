@@ -1,13 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { drawSnapshot } from "@/lib/lee-ford-practice";
+import { drawSnapshot, privatePracticeMediaBucket } from "@/lib/lee-ford-practice";
 import { requireSuperUser } from "@/lib/server-role";
 
 const reply = (body: unknown, status = 200) => NextResponse.json(body, {
   status, headers: { "Cache-Control": "private, no-store", Vary: "Authorization" },
 });
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const selection = "id,pool,pending,reveals";
+const selection = "id,pool,pending,reveals,replay_path,expires_at";
+const voicePack = "voice/2026-27.json";
 
 async function authorize(request: NextRequest) {
   const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
@@ -27,12 +29,34 @@ async function authorize(request: NextRequest) {
 
 type Authorized = Exclude<Awaited<ReturnType<typeof authorize>>, NextResponse>;
 
-async function readRehearsal({ db, ownerId }: Authorized, id: string) {
-  const { data, error } = await db.from("lee_ford_private_rehearsals").select(selection)
-    .eq("id", id).eq("owner_user_id", ownerId).gt("expires_at", new Date().toISOString()).maybeSingle();
+function rehearsalQuery({ db, ownerId }: Authorized, id: string) {
+  return db.from("lee_ford_private_rehearsals")
+    .select(selection).eq("id", id).eq("owner_user_id", ownerId)
+    .gt("expires_at", new Date().toISOString()).maybeSingle();
+}
+
+async function readRehearsal(auth: Authorized, id: string, audio = false) {
+  const { data, error } = await rehearsalQuery(auth, id);
   if (error) return reply({ error: "The rehearsal could not be loaded." }, 503);
   if (!data) return reply({ error: "This rehearsal has expired or belongs to another account." }, 404);
-  return reply({ ...drawSnapshot(data, Date.now(), null, data.pool), pool: data.pool, pending: data.pending });
+  const storage = auth.db.storage.from(privatePracticeMediaBucket);
+  if (audio) {
+    const pack = await storage.download(voicePack);
+    if (pack.error || !pack.data) return reply({ error: "The rehearsal voice clips are unavailable." }, 503);
+    const bank = JSON.parse(await pack.data.text()) as Record<string, string>;
+    const pool = data.pool as string[];
+    const clips = pool.map((name) => ({ name, audio: bank[name.replace(/ \(\d+\)$/, "")] }));
+    const missing = clips.filter((clip) => !clip.audio).map(({ name }) => name);
+    if (missing.length) return reply({ error: `No voice clip is available for ${missing.join(", ")}.` }, 409);
+    return reply({ clips });
+  }
+  let videoUrl: string | null = null;
+  if (data.replay_path) {
+    const expiresIn = Math.max(1, Math.floor((Date.parse(data.expires_at) - Date.now()) / 1000));
+    const signed = await storage.createSignedUrl(data.replay_path, expiresIn);
+    videoUrl = signed.data?.signedUrl ?? null;
+  }
+  return reply({ ...drawSnapshot(data, Date.now(), videoUrl, data.pool), pool: data.pool, pending: data.pending });
 }
 
 export async function GET(request: NextRequest) {
@@ -40,7 +64,7 @@ export async function GET(request: NextRequest) {
   if (auth instanceof NextResponse) return auth;
   const id = request.nextUrl.searchParams.get("session");
   if (!id || !uuid.test(id)) return reply({ error: "Choose a private rehearsal." }, 400);
-  return readRehearsal(auth, id);
+  return readRehearsal(auth, id, request.nextUrl.searchParams.get("audio") === "1");
 }
 
 export async function POST(request: NextRequest) {
@@ -57,6 +81,42 @@ export async function POST(request: NextRequest) {
       p_session_id: id, p_owner_id: ownerId, p_expected_count: expectedCount,
     });
     if (error) return reply({ error: "The entrant could not be revealed. Check the rehearsal is still open." }, 409);
+    return readRehearsal(auth, id);
+  }
+  if (body?.action === "upload" || body?.action === "publish") {
+    const { id } = body;
+    if (typeof id !== "string" || !uuid.test(id)) return reply({ error: "Choose a private rehearsal." }, 400);
+    const { data, error } = await rehearsalQuery(auth, id);
+    if (error) return reply({ error: "The rehearsal could not be loaded." }, 503);
+    if (!data) return reply({ error: "This rehearsal has expired or belongs to another account." }, 404);
+    if (drawSnapshot(data, Date.now(), null, data.pool).players.length !== data.pool.length) {
+      return reply({ error: "Finish the rehearsal before saving the replay." }, 409);
+    }
+    if (data.replay_path) return readRehearsal(auth, id);
+
+    const storage = db.storage.from(privatePracticeMediaBucket);
+    const folder = `replays/${id}/`;
+    if (body.action === "upload") {
+      if (body.extension !== "mp4" && body.extension !== "webm") return reply({ error: "Choose a supported video format." }, 400);
+      const path = `${folder}${randomUUID()}.${body.extension}`;
+      const signed = await storage.createSignedUploadUrl(path);
+      if (signed.error) return reply({ error: "The private replay upload could not be started." }, 503);
+      return reply({ path, token: signed.data.token });
+    }
+
+    const path = body.path;
+    if (typeof path !== "string" || !path.startsWith(folder)) return reply({ error: "Invalid private replay path." }, 400);
+    const [file, extension, extra] = path.slice(folder.length).split(".");
+    if (!uuid.test(file) || (extension !== "mp4" && extension !== "webm") || extra !== undefined) {
+      return reply({ error: "Invalid private replay path." }, 400);
+    }
+    const uploaded = await storage.info(path);
+    if (uploaded.error || !uploaded.data?.size || uploaded.data.contentType !== `video/${extension}`) {
+      return reply({ error: "The private video upload is incomplete." }, 409);
+    }
+    const saved = await db.from("lee_ford_private_rehearsals").update({ replay_path: path })
+      .eq("id", id).eq("owner_user_id", ownerId).gt("expires_at", new Date().toISOString()).is("replay_path", null);
+    if (saved.error) return reply({ error: "The private replay could not be saved." }, 503);
     return readRehearsal(auth, id);
   }
   if (body?.action !== "new") return reply({ error: "Choose a rehearsal action." }, 400);

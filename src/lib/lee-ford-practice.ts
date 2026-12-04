@@ -12,6 +12,8 @@ export const largePracticePlayers = [
   "Sasha Lane", "Cameron Shaw", "Devon Rivers", "Jess Rowan", "Reese Palmer",
 ] as const;
 export const practiceReplayLimitMb = 20;
+export const privatePracticeMediaBucket = "private-lee-ford-media";
+export const privatePracticeReplayLimitMb = 40;
 
 export const practiceDrawPath = "/practice-draw/lee-ford";
 export const practiceReplayBucket = "practice-draw-replays";
