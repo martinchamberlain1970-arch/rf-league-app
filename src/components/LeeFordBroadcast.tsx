@@ -181,7 +181,7 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
     if (action === "start" && !window.confirm("Go live with the approved entrants? You will reveal them one at a time.")) return;
     if (action === "finish" && !window.confirm("Publish the fixtures from the live draw?")) return;
     const drawing = action === "draw" || action === "auto";
-    setBusy(drawing ? "draw" : action);
+    setBusy(action);
     setMessage("");
     try {
       if (action === "new" && privateDraw) {
@@ -233,7 +233,7 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
           <>
             {isPrivate ? (
               <button className={styles.primary} type="button" disabled={Boolean(busy) || revealing || automatic} onClick={() => void run("auto")}>
-                {automatic ? "Running and recording…" : started ? "Resume draw & record" : "Run draw & record"}
+                {busy === "auto" ? "Preparing recording…" : automatic ? "Running and recording…" : started ? "Resume draw & record" : "Run draw & record"}
               </button>
             ) : null}
             <button className={`${!isPrivate ? styles.primary : ""} ${styles.drawButton}`} type="button" disabled={Boolean(busy) || revealing || automatic || Boolean(privateDraw && !privateDraw.audio)} onClick={() => void run("draw")}>
@@ -267,7 +267,8 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
         <button type="button" onClick={() => void copyLink()}>Copy audience link</button>
         <Link href={audiencePath} target="_blank" rel="noreferrer">Open audience view ↗</Link>
       </div>
-      <p aria-live="polite">{message || (busy === "replay" ? "Uploading the live recording. Keep this tab open."
+      <p aria-live="polite">{message || (busy === "auto" ? "Getting the announcements and recording ready. The first name will start automatically."
+        : busy === "replay" ? "Uploading the live recording. Keep this tab open."
         : recordingActive && automatic ? "Recording the rehearsal with pauses after each announcement. Keep this tab open and in front."
         : recordingActive ? "Recording live, including pauses. Keep this tab open and in front."
         : confirmRestart ? "A new rehearsal gets a new audience link."
