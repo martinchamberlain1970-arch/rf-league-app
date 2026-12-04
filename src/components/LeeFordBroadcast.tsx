@@ -320,21 +320,6 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     }
   }
 
-  useEffect(() => {
-    if (!privateRehearsal || !broadcast) return;
-    const previous = lastSpokenPosition.current;
-    const count = broadcast.players.length;
-    if (previous?.id !== broadcast.id) {
-      lastSpokenPosition.current = { id: broadcast.id, count };
-      return;
-    }
-    if (settling || broadcast.revealAt !== null) return;
-    lastSpokenPosition.current = { id: broadcast.id, count };
-    if (previous?.id === broadcast.id && count === previous.count + 1 && voice.current?.id === broadcast.id) {
-      voice.current.player.play(broadcast.players[count - 1]);
-    }
-  }, [broadcast, privateRehearsal, settling]);
-
   const accept = useCallback((value: PracticeBroadcast) => {
     setIssue("");
     const previous = accepted.current;
@@ -443,6 +428,9 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     let stillTimer: ReturnType<typeof setInterval> | undefined;
     let endCardTimer: ReturnType<typeof setTimeout> | undefined;
     if (broadcast && revealAt !== null) {
+      if (privateRehearsal && lastSpokenPosition.current?.id !== broadcast.id) {
+        lastSpokenPosition.current = { id: broadcast.id, count: players.length };
+      }
       settledRoll.current = null;
       const roll = () => {
         const elapsed = duration - (revealAt - serverNow) + performance.now() - started;
@@ -462,6 +450,13 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           paintPracticeStage(context, players, settled.offset, reduced, settled.players, pool, title, holdFinalName);
         } else {
           paintPracticeStage(context, players, null, reduced, undefined, pool, title, holdFinalName);
+        }
+        if (!privateRehearsal || !broadcast || !winner) return;
+        const announced = lastSpokenPosition.current;
+        const count = players.length;
+        lastSpokenPosition.current = { id: broadcast.id, count };
+        if (announced?.id === broadcast.id && count === announced.count + 1 && voice.current?.id === broadcast.id) {
+          voice.current.player.play(winner);
         }
       };
       if (previous && previous.id === broadcast?.id && players.length < pool.length && players.length === previous.players.length + 1 && winner && !reduced) {

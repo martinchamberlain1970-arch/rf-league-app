@@ -3,6 +3,11 @@ type Clip = { name: string; audio: string };
 export function createRehearsalVoice() {
   const context = new AudioContext();
   const recording = context.createMediaStreamDestination();
+  // Keep audio timestamps advancing between clips in Chrome's MP4 recorder.
+  const silence = context.createConstantSource();
+  silence.offset.value = 0;
+  silence.connect(recording);
+  silence.start();
   const speaker = context.createGain();
   speaker.connect(context.destination);
   const clips = new Map<string, AudioBuffer>();

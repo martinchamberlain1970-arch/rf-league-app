@@ -16,7 +16,8 @@ export function startPracticeRecording(canvas: HTMLCanvasElement, narration?: Me
   const format = (narration ? narratedVideoFormats : videoFormats).find((type) => MediaRecorder.isTypeSupported(type));
   if (!format) throw new Error("Open the host page in desktop Chrome to record the draw.");
   const extension = format.startsWith("video/mp4") ? "mp4" : "webm";
-  const stream = canvas.captureStream(24);
+  // Capture each painted reveal alongside its voice cue, even between frame-rate ticks.
+  const stream = narration ? canvas.captureStream() : canvas.captureStream(24);
   for (const track of narration?.getAudioTracks() ?? []) stream.addTrack(track.clone());
   let recorder: MediaRecorder;
   try {
