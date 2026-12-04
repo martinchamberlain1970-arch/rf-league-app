@@ -1,19 +1,99 @@
 "use client";
 
 import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import LeeFordBroadcast from "@/components/LeeFordBroadcast";
+import { createRehearsalVoice } from "@/lib/lee-ford-voice";
 import useAdminStatus from "@/components/useAdminStatus";
 import useOfficialDrawQueue from "@/components/useOfficialDrawQueue";
 import { canManageLeagueRole } from "@/lib/app-roles";
 import { officialDrawQueuePath, type OfficialDrawQueueItem } from "@/lib/official-draw-queue";
 
 const statusText: Record<OfficialDrawQueueItem["state"], string> = {
-  ready: "Ready to draw", in_progress: "Draw in progress", published: "Fixtures published", blocked: "Waiting",
+  ready: "Ready to draw", in_progress: "Draw in progress", recorded: "Recording ready to review", published: "Fixtures published", blocked: "Waiting",
 };
 
 export default function OfficialDrawQueue() {
   const admin = useAdminStatus();
   const allowed = Boolean(admin.userId && canManageLeagueRole(admin.role));
   const { draws, error, refresh } = useOfficialDrawQueue(allowed);
+  const [remaining, setRemaining] = useState<OfficialDrawQueueItem[]>([]);
+  const [completed, setCompleted] = useState<OfficialDrawQueueItem[]>([]);
+  const [stopAfterCurrent, setStopAfterCurrent] = useState(false);
+  const [preparing, setPreparing] = useState(false);
+  const [batchError, setBatchError] = useState("");
+  const voice = useRef<ReturnType<typeof createRehearsalVoice> | null>(null);
+  const ready = draws?.filter(({ state }) => state === "ready") ?? [];
+  const current = remaining[0];
+
+  useEffect(() => () => voice.current?.close(), []);
+
+  const saveCompleted = useCallback((id: string) => {
+    if (!current || current.id !== id) return;
+    setCompleted((previous) => [...previous, current]);
+    setRemaining(stopAfterCurrent ? [] : remaining.slice(1));
+    if (stopAfterCurrent || remaining.length === 1) {
+      voice.current?.close();
+      voice.current = null;
+    }
+  }, [current, remaining, stopAfterCurrent]);
+
+  const onSaved = useRef(saveCompleted);
+  useEffect(() => { onSaved.current = saveCompleted; }, [saveCompleted]);
+  const activeBatch = useMemo(() => current && voice.current ? {
+    voice: voice.current,
+    onSaved: (id: string) => onSaved.current(id),
+  } : undefined, [current]);
+
+  async function startBatch() {
+    if (preparing || !ready.length || !window.confirm(`Run and record all ${ready.length} ready official competitions? Each will have its own replay. You can review them before publishing fixtures.`)) return;
+    setBatchError("");
+    setPreparing(true);
+    try {
+      const player = createRehearsalVoice();
+      voice.current = player;
+      await player.resume();
+      setCompleted([]);
+      setStopAfterCurrent(false);
+      setRemaining(ready);
+    } catch {
+      voice.current?.close();
+      voice.current = null;
+      setBatchError("Could not enable the announcements. Open the draw queue in desktop Chrome and try again.");
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  function returnToQueue() {
+    if (current && !window.confirm("Leave this recording? The draw will stay where it is, and any unsaved video will be lost.")) return;
+    voice.current?.close();
+    voice.current = null;
+    setRemaining([]);
+    setCompleted([]);
+    refresh();
+  }
+
+  if (current || completed.length) {
+    return (
+      <div>
+        <section className="mx-auto max-w-3xl space-y-2 px-4 py-4" aria-label="Competition recording progress">
+          <p role="status">{current ? `Recording ${current.name} · ${completed.length + 1} of ${completed.length + remaining.length}` : `${completed.length} competition recordings ready to review.`}</p>
+          {current && remaining.length > 1 ? (
+            <button className="underline" type="button" onClick={() => setStopAfterCurrent(!stopAfterCurrent)}>
+              {stopAfterCurrent ? "Continue after this competition" : "Stop after this competition"}
+            </button>
+          ) : null}
+          {current ? <p>Keep this tab open and in front until the recordings have saved.</p> : null}
+          <button className="block underline" type="button" onClick={returnToQueue}>Return to draw queue</button>
+          {completed.length > 0 ? <ul>{completed.map(({ name, id }) => (
+            <li key={id}>{current ? `${name} · Recorded` : <Link className="underline" href={`/official-draw/${id}/host`}>{name} · Review recording</Link>}</li>
+          ))}</ul> : null}
+        </section>
+        {current && activeBatch ? <LeeFordBroadcast key={current.id} host competitionId={current.id} batch={activeBatch} /> : null}
+      </div>
+    );
+  }
 
   return (
     <main className="mx-auto min-h-screen max-w-3xl space-y-4 px-4 py-6 sm:py-10">
@@ -25,7 +105,14 @@ export default function OfficialDrawQueue() {
         : !admin.userId ? <Link className="font-semibold text-teal-800 underline" href={`/auth/sign-in?next=${encodeURIComponent(officialDrawQueuePath)}`}>Sign in to host the draws</Link>
         : !allowed ? <p>League officer access is required to host the draws.</p>
         : <>
-          <button type="button" className="font-semibold text-teal-800 underline" onClick={refresh}>Refresh queue</button>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className="rounded-lg bg-teal-800 px-3 py-2 font-semibold text-white disabled:opacity-50" onClick={() => void startBatch()} disabled={preparing || !ready.length}>
+              {preparing ? "Preparing announcements…" : "Run draw & record all competitions"}
+            </button>
+            <button type="button" className="font-semibold text-teal-800 underline" onClick={refresh}>Refresh queue</button>
+          </div>
+          {ready.length > 0 ? <p>{ready.length} ready to record. Each competition gets its own replay for review before you publish the fixtures.</p> : null}
+          {batchError ? <p role="alert">{batchError}</p> : null}
           {error ? <p role="alert" className="text-rose-800">{error}</p>
             : !draws ? <p role="status">Loading draws…</p>
             : !draws.length ? <p>There are no official draws for the active season.</p>
@@ -37,9 +124,9 @@ export default function OfficialDrawQueue() {
                     <p className="mt-1 text-sm text-slate-600">{statusText[state]} · {approved} approved</p>
                     {reason ? <p className="text-sm text-slate-600">{reason}</p> : null}
                   </div>
-                  {state === "ready" || state === "in_progress" ? (
+                  {state === "ready" || state === "in_progress" || state === "recorded" ? (
                     <Link href={`/official-draw/${id}/host`} className="rounded-lg bg-teal-800 px-3 py-2 text-sm font-semibold text-white">
-                      {state === "ready" ? "Open draw" : "Resume draw"}
+                      {state === "ready" ? "Open draw" : state === "recorded" ? "Review recording" : "Resume draw"}
                     </Link>
                   ) : null}
                 </li>

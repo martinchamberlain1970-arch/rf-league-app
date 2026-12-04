@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
 
     const ids = cups.map(({ id }) => id);
     const [broadcasts, entries, matches, cupTies, cupFixtures] = await Promise.all([
-      client.from("official_draw_broadcasts").select("competition_id,published_at").in("competition_id", ids),
+      client.from("official_draw_broadcasts").select("competition_id,published_at,replay_path").in("competition_id", ids),
       fetchAllSupabasePages<Entry>((from, to) => client.from("competition_entries")
         .select("competition_id,id,player_id,note,league_team_id,status").in("competition_id", ids)
         .in("status", ["approved", "pending"]).order("id").range(from, to)),
@@ -66,6 +66,7 @@ export async function GET(request: NextRequest) {
       const item = { id: cup.id, name: cup.name.replace(/\s-\s\d{4}\/\d{4}$/, ""), approved: approved.length };
       const broadcast = broadcastById.get(cup.id);
       if (broadcast?.published_at || existing.has(cup.id)) return { ...item, state: "published" };
+      if (broadcast?.replay_path) return { ...item, state: "recorded" };
       if (broadcast) return { ...item, state: "in_progress" };
       if (cup.signup_open && competitionEntriesOpen(cup.signup_deadline, now)) return { ...item, state: "blocked", reason: "Entries are still open." };
       if (all.length !== approved.length) return { ...item, state: "blocked", reason: "Entries are awaiting approval." };

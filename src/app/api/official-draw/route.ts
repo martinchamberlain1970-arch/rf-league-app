@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { entryRoster, knockoutBestOf, knockoutMatchFields, knockoutOpeningRound, knockoutSize } from "@/lib/knockout-draw";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
-import { drawSnapshot, officialReplayBucket } from "@/lib/lee-ford-practice";
+import { drawSnapshot, officialReplayBucket, privatePracticeMediaBucket } from "@/lib/lee-ford-practice";
 import { entrantsRequired, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
 import { requireLeagueManager } from "@/lib/server-role";
 
@@ -17,7 +17,7 @@ const service = () => {
 };
 
 type Service = NonNullable<ReturnType<typeof service>>;
-type Entrant = { id: string; ids: string[]; label: string };
+type Entrant = { id: string; ids: string[]; label: string; recordOnly?: true };
 type Broadcast = {
   roster: Entrant[];
   reveals: { seat: number; revealAt: string; startedAt: string }[];
@@ -46,14 +46,38 @@ async function loadDraw(client: Service, id: string) {
   return { cup, draw };
 }
 
-function snapshot(client: Service, id: string, name: string, draw: Broadcast | null) {
-  const videoUrl = draw?.replay_path
-    ? client.storage.from(officialReplayBucket).getPublicUrl(draw.replay_path).data.publicUrl
-    : null;
+const isRecordOnly = (draw: Broadcast | null) => draw?.roster[0]?.recordOnly === true;
+
+async function snapshot(client: Service, id: string, name: string, draw: Broadcast | null) {
+  const recordOnly = isRecordOnly(draw);
+  let videoUrl: string | null = null;
+  if (draw?.replay_path) {
+    if (recordOnly) {
+      const signed = await client.storage.from(privatePracticeMediaBucket).createSignedUrl(draw.replay_path, 3_600);
+      videoUrl = signed.data?.signedUrl ?? null;
+    } else {
+      videoUrl = client.storage.from(officialReplayBucket).getPublicUrl(draw.replay_path).data.publicUrl;
+    }
+  }
   const pool = draw?.roster.map(({ label }) => label) ?? [];
   const result = drawSnapshot({ id, reveals: draw?.reveals ?? [] }, Date.now(), videoUrl, pool);
   const roundSchedule = officialDrawRoundSchedule(name, draw ? knockoutSize(draw.roster.length).rounds : undefined);
-  return { ...result, pool, title: name.replace(/\s-\s\d{4}\/\d{4}$/, ""), published: Boolean(draw?.published_at), started: Boolean(draw), roundSchedule };
+  return { ...result, pool, title: name.replace(/\s-\s\d{4}\/\d{4}$/, ""), published: Boolean(draw?.published_at), started: Boolean(draw), recordOnly, roundSchedule };
+}
+
+async function canHost(request: NextRequest, client: Service) {
+  const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!token || !url || !anon) return false;
+  const { data: { user } } = await createClient(url, anon).auth.getUser(token);
+  if (!user) return false;
+  try {
+    await requireLeagueManager(client, user);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export async function GET(request: NextRequest) {
@@ -64,13 +88,16 @@ export async function GET(request: NextRequest) {
   try {
     const state = await loadDraw(client, id);
     if (!state) return failure("This draw could not be found.", 404);
-    return reply(snapshot(client, id, state.cup.name, state.draw));
+    const host = request.nextUrl.searchParams.get("host") === "1";
+    if (host && !await canHost(request, client)) return failure("Sign in as a league officer to host the draw.", 403);
+    const draw = !host && isRecordOnly(state.draw) && !state.draw?.published_at ? null : state.draw;
+    return reply(await snapshot(client, id, state.cup.name, draw));
   } catch {
     return failure("This draw could not be loaded. Retrying shortly.", 503);
   }
 }
 
-async function loadRoster(client: Service, id: string, required: number, teamCup: boolean) {
+async function loadRoster(client: Service, id: string, required: number, teamCup: boolean, fullNames = false): Promise<Entrant[]> {
   const { data, error } = await client.from("competition_entries")
     .select("id,player_id,note,league_team_id,status").eq("competition_id", id).in("status", ["approved", "pending"]).order("id");
   if (error) throw new Error("The entries could not be loaded.");
@@ -89,7 +116,7 @@ async function loadRoster(client: Service, id: string, required: number, teamCup
   } else {
     const players = await client.from("players").select("id,display_name,full_name").in("id", ids);
     if (players.error) throw new Error("The players could not be loaded.");
-    players.data.forEach(({ id, display_name, full_name }) => labels.set(id, display_name?.trim() || full_name?.trim()));
+    players.data.forEach(({ id, display_name, full_name }) => labels.set(id, fullNames ? full_name?.trim() || display_name?.trim() : display_name?.trim() || full_name?.trim()));
   }
   if (ids.some((id) => !labels.get(id))) throw new Error("Resolve unnamed entrants before starting the draw.");
   const baseLabels = entrants.map((entry) => entry.ids.map((id) => labels.get(id)).join(" / "));
@@ -102,16 +129,9 @@ async function loadRoster(client: Service, id: string, required: number, teamCup
 }
 
 export async function POST(request: NextRequest) {
-  const token = request.headers.get("authorization")?.match(/^Bearer\s+(\S+)$/i)?.[1];
-  if (!token) return failure("Sign in to host the draw.", 401);
   const client = service();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!client || !url || !anon) return failure("Draw broadcasts are temporarily unavailable.", 503);
-  const { data: { user } } = await createClient(url, anon).auth.getUser(token);
-  if (!user) return failure("Sign in to host the draw.", 401);
-  try { await requireLeagueManager(client, user); }
-  catch { return failure("League officer access is required to host the draw.", 403); }
+  if (!client) return failure("Draw broadcasts are temporarily unavailable.", 503);
+  if (!await canHost(request, client)) return failure("Sign in as a league officer to host the draw.", 403);
 
   const body = await request.json().catch(() => null);
   const id = body?.id;
@@ -123,17 +143,48 @@ export async function POST(request: NextRequest) {
   const teamCup = isMickWhiteCompetitionName(cup.name);
   const required = teamCup ? 1 : entrantsRequired(cup);
 
+  if (body.action === "audio") {
+    const roster = draw?.roster ?? await loadRoster(client, id, required, teamCup, true).catch((cause: Error) => cause);
+    if (roster instanceof Error) return failure(roster.message, 409);
+    if (roster.length < 2) return failure("At least two approved entries are needed.", 409);
+    const pack = await client.storage.from(privatePracticeMediaBucket).download("voice/official-2026-27.json");
+    if (pack.error || !pack.data) return failure("The official draw announcements could not be loaded.", 503);
+    try {
+      const bank = JSON.parse(await pack.data.text()) as Record<string, string>;
+      const clips = roster.map(({ label }) => ({
+        name: label,
+        audio: label.replace(/ \(\d+\)$/, "").split(" / ").map((name) => Object.hasOwn(bank, name) ? bank[name] : ""),
+      }));
+      const missing = clips.filter(({ audio }) => audio.some((part) => typeof part !== "string" || !part));
+      if (missing.length) return failure(`Announcements are missing for ${missing.map(({ name }) => name).join(", ")}.`, 409);
+      return reply({ clips });
+    } catch {
+      return failure("The official draw announcements could not be read.", 503);
+    }
+  }
+
   if (body.action === "start" || body.action === "draw" || body.action === "finish") {
-    if (body.action === "start" && draw) return reply(snapshot(client, id, cup.name, draw));
+    if (body.action === "start" && draw) {
+      if (body.recordOnly === true && (!isRecordOnly(draw) || draw.reveals.length)) return failure("This competition already has a draw in progress.", 409);
+      return reply(await snapshot(client, id, cup.name, draw));
+    }
     let saved;
     if (body.action === "start") {
-      const roster = await loadRoster(client, id, required, teamCup).catch((cause: Error) => cause);
+      const roster = await loadRoster(client, id, required, teamCup, body.recordOnly === true).catch((cause: Error) => cause);
       if (roster instanceof Error) return failure(roster.message, 409);
+      if (body.recordOnly === true) {
+        if (JSON.stringify(body.voiceRoster) !== JSON.stringify(roster.map(({ label }) => label))) {
+          return failure("The entrant list changed while preparing the recording. Try again.", 409);
+        }
+        // The existing draw RPC saves the roster atomically and ignores extra entrant metadata.
+        roster[0].recordOnly = true;
+      }
       saved = await client.rpc("start_official_draw", { p_competition_id: id, p_roster: roster });
     } else if (body.action === "draw") {
       if (!Number.isSafeInteger(body.expectedCount) || body.expectedCount < 0) return failure("Refresh the draw before continuing.");
       saved = await client.rpc("reveal_official_draw_entry", { p_competition_id: id, p_expected_count: body.expectedCount });
     } else {
+      if (isRecordOnly(draw) && !draw?.replay_path) return failure("Save the recording before publishing the fixtures.", 409);
       if (!draw || draw.reveals.length !== draw.roster.length || draw.reveals.some(({ revealAt }) => Date.parse(revealAt) > Date.now())) {
         return failure("Draw all entrants before publishing the fixtures.", 409);
       }
@@ -155,26 +206,31 @@ export async function POST(request: NextRequest) {
     const updated = await client.from("official_draw_broadcasts").select("roster,reveals,replay_path,published_at")
       .eq("competition_id", id).single<Broadcast>();
     if (updated.error) return failure("Refresh to check the updated draw state.", 503);
-    return reply(snapshot(client, id, cup.name, updated.data));
+    if (body.action === "start" && body.recordOnly === true && (!isRecordOnly(updated.data) || updated.data.reveals.length)) {
+      return failure("This competition already has a draw in progress.", 409);
+    }
+    return reply(await snapshot(client, id, cup.name, updated.data));
   }
 
-  if (!draw || snapshot(client, id, cup.name, draw).players.length !== draw.roster.length) {
+  if (!draw || drawSnapshot({ id, reveals: draw.reveals }, Date.now(), null, draw.roster.map(({ label }) => label)).players.length !== draw.roster.length) {
     return failure("Finish revealing the draw before saving the video.", 409);
   }
   if (draw.replay_path) return failure("This draw already has a replay.", 409);
-  const storage = client.storage.from(officialReplayBucket);
+  const recordOnly = isRecordOnly(draw);
+  const storage = client.storage.from(recordOnly ? privatePracticeMediaBucket : officialReplayBucket);
+  const folder = `${recordOnly ? "official-replays/" : ""}${id}/`;
 
   if (body.action === "upload") {
     if (body.extension !== "mp4" && body.extension !== "webm") return failure("Choose a supported replay video format.");
-    const path = `${id}/${randomUUID()}.${body.extension}`;
+    const path = `${folder}${randomUUID()}.${body.extension}`;
     const signed = await storage.createSignedUploadUrl(path);
     return signed.error ? failure("The video upload could not be started.", 503) : reply({ path, token: signed.data.token });
   }
 
   if (body.action === "publish") {
     const path = body.path;
-    if (typeof path !== "string" || !path.startsWith(id + "/")) return failure("Invalid replay path.");
-    const [file, extension, extra] = path.slice(id.length + 1).split(".");
+    if (typeof path !== "string" || !path.startsWith(folder)) return failure("Invalid replay path.");
+    const [file, extension, extra] = path.slice(folder.length).split(".");
     if (!uuid.test(file) || extra !== undefined || (extension !== "mp4" && extension !== "webm")) return failure("Invalid replay path.");
     const uploaded = await storage.info(path);
     if (uploaded.error || uploaded.data?.contentType !== `video/${extension}` || !uploaded.data?.size) {
@@ -183,7 +239,7 @@ export async function POST(request: NextRequest) {
     const saved = await client.from("official_draw_broadcasts").update({ replay_path: path }).eq("competition_id", id).is("replay_path", null)
       .select("roster,reveals,replay_path,published_at").maybeSingle<Broadcast>();
     if (saved.error || !saved.data) return failure("The replay could not be published.", 409);
-    return reply(snapshot(client, id, cup.name, saved.data));
+    return reply(await snapshot(client, id, cup.name, saved.data));
   }
   return failure("Choose a draw action.");
 }

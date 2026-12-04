@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import DrawBracket from "./DrawBracket";
 import DrawLadder from "./DrawLadder";
 import useOfficialDrawQueue from "@/components/useOfficialDrawQueue";
@@ -14,6 +14,11 @@ import { startPracticeRecording, type PracticeVideo } from "@/lib/lee-ford-repla
 import { finalNameHoldMs, paintPracticeStage, practiceReelBrakingOffset, practiceReelLanding, practiceReelOffset, practiceReelTipReturn, rehearsalPauseAfterReveal, drawRevealCaption, stagePairings, reelTipReturnDuration, stageHeight, stageWidth } from "@/lib/lee-ford-stage";
 import { supabase } from "@/lib/supabase";
 import styles from "./LeeFordBroadcast.module.css";
+
+export type OfficialDrawBatch = {
+  voice: ReturnType<typeof createRehearsalVoice>;
+  onSaved: (id: string) => void;
+};
 
 type StageRef = RefObject<HTMLCanvasElement | null>;
 
@@ -38,14 +43,16 @@ async function hostRequest(api: string, action: Record<string, unknown>) {
   return result;
 }
 
-function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
+function HostControls({ broadcast, onUpdate, stage, settling, narration, newRehearsal, batch }: {
   broadcast: PracticeBroadcast; onUpdate: (value: PracticeBroadcast) => void; stage: StageRef; settling: boolean;
-  privateDraw?: {
+  narration?: {
     audio: MediaStream | undefined;
     enableAudio: () => Promise<MediaStream | undefined>;
+    roster: () => string[];
     durationMs: (name: string) => number;
-    newRehearsal: () => Promise<void>;
   };
+  newRehearsal?: () => Promise<void>;
+  batch?: OfficialDrawBatch;
 }) {
   const admin = useAdminStatus();
   const [busy, setBusy] = useState("");
@@ -57,18 +64,19 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
   const capture = useRef<ReturnType<typeof startPracticeRecording> | null>(null);
   const video = useRef<PracticeVideo | null>(null);
   const official = broadcast.started !== undefined;
-  const isPrivate = Boolean(privateDraw);
+  const isPrivate = Boolean(newRehearsal);
+  const recordPrivately = isPrivate || Boolean(broadcast.recordOnly);
   const total = (broadcast.pool ?? practicePlayers).length;
   const revealed = broadcast.players.length;
   const complete = total > 0 && revealed === total;
   const latest = broadcast.players.at(-1);
-  const narrationMs = latest ? privateDraw?.durationMs(latest) ?? 0 : 0;
+  const narrationMs = latest ? narration?.durationMs(latest) ?? 0 : 0;
   const pauseMs = narrationMs + rehearsalPauseAfterReveal(total, revealed);
-  const finalHoldMs = isPrivate ? pauseMs : finalNameHoldMs;
-  const api = official ? officialDrawApi : privateDraw ? `${practiceDrawApi}/entrants` : practiceDrawApi;
-  const audiencePath = `${official ? officialDrawPath : privateDraw ? `${practiceDrawPath}/entrants` : practiceDrawPath}/${broadcast.id}`;
-  const bucket = official ? officialReplayBucket : privateDraw ? privatePracticeMediaBucket : practiceReplayBucket;
-  const limitMb = official ? 40 : privateDraw ? privatePracticeReplayLimitMb : practiceReplayLimitMb;
+  const finalHoldMs = isPrivate || broadcast.recordOnly ? pauseMs : finalNameHoldMs;
+  const api = official ? officialDrawApi : isPrivate ? `${practiceDrawApi}/entrants` : practiceDrawApi;
+  const audiencePath = `${official ? officialDrawPath : isPrivate ? `${practiceDrawPath}/entrants` : practiceDrawPath}/${broadcast.id}`;
+  const bucket = recordPrivately ? privatePracticeMediaBucket : official ? officialReplayBucket : practiceReplayBucket;
+  const limitMb = official ? 40 : isPrivate ? privatePracticeReplayLimitMb : practiceReplayLimitMb;
   const allowed = official ? canManageLeagueRole(admin.role) : isSuperRole(admin.role);
   const started = Boolean(broadcast.players.length || broadcast.revealAt !== null);
   const revealing = broadcast.revealAt !== null || settling;
@@ -76,6 +84,8 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
   const { draws, error: queueError } = useOfficialDrawQueue(Boolean(admin.userId && allowed && fixturesPublished));
   const nextDraw = draws ? nextOfficialDraw(draws, broadcast.id) : undefined;
   const waitingForReplay = recordingActive || busy === "replay";
+  const canRecordOfficial = official && !broadcast.published && (!broadcast.started || Boolean(broadcast.recordOnly && !revealed));
+  const batchStarted = useRef(false);
 
   function allowNavigation(event: React.MouseEvent<HTMLAnchorElement>) {
     if (hasVideo && !broadcast.videoUrl && !window.confirm("This replay has not uploaded. Leave this draw without saving the recording?")) {
@@ -94,17 +104,19 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
       }
       const { path, token } = await hostRequest(api, { id: broadcast.id, action: "upload", extension: recording.extension });
       const upload = await supabase.storage.from(bucket).uploadToSignedUrl(path, token, recording.video, {
-        contentType: recording.video.type, cacheControl: isPrivate ? "0" : "31536000",
+        contentType: recording.video.type, cacheControl: recordPrivately ? "0" : "31536000",
       });
       if (upload.error) throw new Error("The video upload failed. Try publishing the replay again.");
-      onUpdate(await hostRequest(api, { id: broadcast.id, action: "publish", path }));
-      setMessage("Draw complete. The video replay is ready on the audience link.");
+      const saved = await hostRequest(api, { id: broadcast.id, action: "publish", path });
+      onUpdate(saved);
+      setMessage(broadcast.recordOnly ? "Recording ready to review. Publish the fixtures when you’re ready to share the draw." : "Draw complete. The video replay is ready on the audience link.");
+      batch?.onSaved(broadcast.id);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The replay could not be saved.");
     } finally {
       setBusy("");
     }
-  }, [api, broadcast.id, bucket, limitMb, onUpdate, isPrivate]);
+  }, [api, batch, broadcast.id, broadcast.recordOnly, bucket, limitMb, onUpdate, recordPrivately]);
 
   useEffect(() => {
     if (!allowed || !complete || !recordingActive || settling || broadcast.videoUrl) return;
@@ -150,7 +162,7 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
   }, [api, broadcast.id, isPrivate, onUpdate]);
 
   useEffect(() => {
-    if (!allowed || !isPrivate || !automatic || !recordingActive || complete || revealing || busy || !revealed) return;
+    if (!allowed || !automatic || !recordingActive || complete || revealing || busy || !revealed) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const advance = async () => {
       if (document.visibilityState === "hidden") return;
@@ -174,7 +186,7 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [allowed, automatic, busy, complete, isPrivate, pauseMs, recordingActive, requestReveal, revealed, revealing]);
+  }, [allowed, automatic, busy, complete, pauseMs, recordingActive, requestReveal, revealed, revealing]);
 
   async function run(action: "draw" | "auto" | "new" | "start" | "finish") {
     if (busy) return;
@@ -184,31 +196,48 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
     setBusy(action);
     setMessage("");
     try {
-      if (action === "new" && privateDraw) {
-        await privateDraw.newRehearsal();
+      if (action === "new" && newRehearsal) {
+        await newRehearsal();
         return;
       }
-      if (drawing && !capture.current && (!official || !started)) {
+      if (drawing && !capture.current && (!official || !started || canRecordOfficial)) {
         if (started) throw new Error("Start a new rehearsal to record the whole draw.");
         if (!stage.current) throw new Error("Wait for the draw stage to load.");
-        const audio = privateDraw?.audio ?? (action === "auto" ? await privateDraw?.enableAudio() : undefined);
-        if (privateDraw && !audio) throw new Error("Enable name announcements before starting the rehearsal.");
+        const audio = action === "auto" ? await narration?.enableAudio() : narration?.audio;
+        if ((action === "auto" || isPrivate) && !audio) throw new Error("The name announcements could not be prepared. Check the sound message and try again.");
         capture.current = startPracticeRecording(stage.current, audio);
         setRecordingActive(true);
       }
       if (drawing) {
+        if (action === "auto" && canRecordOfficial) {
+          onUpdate(await hostRequest(api, { id: broadcast.id, action: "start", recordOnly: true, voiceRoster: narration?.roster() }));
+        }
         if (action === "auto") setAutomatic(true);
         if (action === "draw" || !revealed) await requestReveal(revealed);
       } else {
         onUpdate(await hostRequest(api, { id: broadcast.id, action, expectedCount: revealed }));
       }
     } catch (error) {
-      if (action === "auto") setAutomatic(false);
+      if (action === "auto") {
+        setAutomatic(false);
+        if (!revealed && capture.current) {
+          void capture.current.finish();
+          capture.current = null;
+          setRecordingActive(false);
+        }
+      }
       setMessage(error instanceof Error ? error.message : "The broadcast could not be updated.");
     } finally {
       setBusy("");
     }
   }
+
+  const startBatchDraw = useEffectEvent(() => void run("auto"));
+  useEffect(() => {
+    if (!batch || !allowed || admin.loading || !canRecordOfficial || batchStarted.current) return;
+    batchStarted.current = true;
+    startBatchDraw();
+  }, [admin.loading, allowed, batch, canRecordOfficial]);
 
   async function copyLink() {
     const url = new URL(audiencePath, window.location.origin).href;
@@ -227,23 +256,32 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
   return (
     <aside className={styles.host} aria-label="Host controls">
       <div className={styles.actions}>
-        {official && !broadcast.started ? (
-          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void run("start")}>Start official draw</button>
+        {canRecordOfficial && !automatic && !revealing ? (
+          <>
+            <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => {
+              if (batch || window.confirm("Run and record this official draw? You can review the replay before publishing the fixtures.")) void run("auto");
+            }}>
+              {busy === "auto" ? "Preparing recording…" : "Run draw & record"}
+            </button>
+            {!broadcast.started && !batch ? <button type="button" disabled={Boolean(busy)} onClick={() => void run("start")}>Start live draw</button> : null}
+          </>
         ) : (!complete && (official || !started || recordingActive)) ? (
           <>
-            {isPrivate ? (
+            {isPrivate || (broadcast.recordOnly && recordingActive) ? (
               <button className={styles.primary} type="button" disabled={Boolean(busy) || revealing || automatic} onClick={() => void run("auto")}>
                 {busy === "auto" ? "Preparing recording…" : automatic ? "Running and recording…" : started ? "Resume draw & record" : "Run draw & record"}
               </button>
             ) : null}
-            <button className={`${!isPrivate ? styles.primary : ""} ${styles.drawButton}`} type="button" disabled={Boolean(busy) || revealing || automatic || Boolean(privateDraw && !privateDraw.audio)} onClick={() => void run("draw")}>
-              {busy === "draw" && !automatic ? "Starting draw…" : revealing && !automatic ? "Drawing…" : total - revealed === 1 ? "Reveal last entry" : "Draw player"}
-            </button>
+            {!broadcast.recordOnly ? (
+              <button className={`${!isPrivate ? styles.primary : ""} ${styles.drawButton}`} type="button" disabled={Boolean(busy) || revealing || automatic || Boolean(isPrivate && !narration?.audio)} onClick={() => void run("draw")}>
+                {busy === "draw" && !automatic ? "Starting draw…" : revealing && !automatic ? "Drawing…" : total - revealed === 1 ? "Reveal last entry" : "Draw player"}
+              </button>
+            ) : null}
           </>
         ) : complete && (recordingActive || busy === "replay") ? (
-          <button className={styles.primary} type="button" disabled>Publishing replay…</button>
+          <button className={styles.primary} type="button" disabled>{broadcast.recordOnly ? "Saving recording…" : "Publishing replay…"}</button>
         ) : hasVideo && !broadcast.videoUrl ? (
-          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => { if (video.current) void saveReplay(video.current); }}>Publish recording</button>
+          <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => { if (video.current) void saveReplay(video.current); }}>{broadcast.recordOnly ? "Save recording" : "Publish recording"}</button>
         ) : official ? null : confirmRestart ? (
           <>
             <button className={styles.primary} type="button" disabled={Boolean(busy)} onClick={() => void run("new")}>Confirm new rehearsal</button>
@@ -252,8 +290,8 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
         ) : (
           <button type="button" disabled={Boolean(busy)} onClick={() => setConfirmRestart(true)}>Start a new rehearsal</button>
         )}
-        {official && complete && !broadcast.published ? (
-          <button className={styles.primary} type="button" disabled={Boolean(busy) || settling} onClick={() => void run("finish")}>Publish official fixtures</button>
+        {official && !batch && complete && !broadcast.published ? (
+          <button className={styles.primary} type="button" disabled={Boolean(busy) || settling || Boolean(broadcast.recordOnly && !broadcast.videoUrl)} onClick={() => void run("finish")}>Publish official fixtures</button>
         ) : null}
         {fixturesPublished && waitingForReplay ? <button type="button" disabled>Next competition draw</button> : null}
         {fixturesPublished && !waitingForReplay && nextDraw ? (
@@ -261,22 +299,24 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
             Next competition draw · {nextDraw.name}
           </Link>
         ) : null}
-        {official && (!broadcast.started || fixturesPublished) && !waitingForReplay ? (
+        {official && !batch && (!broadcast.started || fixturesPublished) && !waitingForReplay ? (
           <Link href={officialDrawQueuePath} onClick={allowNavigation}>Draw queue</Link>
         ) : null}
         <button type="button" onClick={() => void copyLink()}>Copy audience link</button>
         <Link href={audiencePath} target="_blank" rel="noreferrer">Open audience view ↗</Link>
       </div>
       <p aria-live="polite">{message || (busy === "auto" ? "Getting the announcements and recording ready. The first name will start automatically."
-        : busy === "replay" ? "Uploading the live recording. Keep this tab open."
-        : recordingActive && automatic ? "Recording the rehearsal with pauses after each announcement. Keep this tab open and in front."
+        : busy === "replay" ? "Uploading the recording. Keep this tab open."
+        : recordingActive && automatic ? "Recording the draw with pauses after each announcement. Keep this tab open and in front."
         : recordingActive ? "Recording live, including pauses. Keep this tab open and in front."
         : confirmRestart ? "A new rehearsal gets a new audience link."
-        : broadcast.videoUrl ? "Draw complete. The video replay is ready on the audience link."
+        : broadcast.videoUrl ? broadcast.recordOnly && !broadcast.published
+          ? "Recording ready to review. Publish the fixtures when you’re ready to share the draw."
+          : "Draw complete. The video replay is ready on the audience link."
         : official && broadcast.published ? "The official fixtures have been published."
         : official && !broadcast.started ? "The audience link is ready to share. Start the draw here when you’re ready to go live."
-        : started ? "The live recording must be made from the first reveal in this tab."
-        : privateDraw && !privateDraw.audio ? "Enable name announcements to record the voices in the replay."
+        : started ? "The recording must be made from the first reveal in this tab."
+        : isPrivate && !narration?.audio ? "Enable name announcements to record the voices in the replay."
         : "Recording starts when you draw the first player.")}</p>
       {fixturesPublished && waitingForReplay ? <p>Wait for the replay upload before moving on.</p> : null}
       {fixturesPublished && !waitingForReplay && (queueError || (draws && !nextDraw)) ? (
@@ -288,8 +328,8 @@ function HostControls({ broadcast, onUpdate, stage, settling, privateDraw }: {
   );
 }
 
-export default function LeeFordBroadcast({ host = false, sessionId, competitionId, privateRehearsal = false, privateWatch = false }: {
-  host?: boolean; sessionId?: string; competitionId?: string; privateRehearsal?: boolean; privateWatch?: boolean;
+export default function LeeFordBroadcast({ host = false, sessionId, competitionId, privateRehearsal = false, privateWatch = false, batch }: {
+  host?: boolean; sessionId?: string; competitionId?: string; privateRehearsal?: boolean; privateWatch?: boolean; batch?: OfficialDrawBatch;
 }) {
   const [broadcast, setBroadcast] = useState<PracticeBroadcast | null>(null);
   const [issue, setIssue] = useState("");
@@ -297,6 +337,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const [pendingEntrants, setPendingEntrants] = useState(0);
   const privateSession = privateRehearsal ? broadcast?.id ?? sessionId : undefined;
   const isHost = host || (privateRehearsal && !privateWatch);
+  const voiceSession = privateSession ?? (isHost ? competitionId : undefined);
   const privatePath = `${practiceDrawPath}/entrants`;
   const privateWatchPath = privateSession ? `${privatePath}/${privateSession}` : null;
   const privateReturnPath = privateWatch && privateWatchPath ? privateWatchPath
@@ -332,40 +373,45 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const activeRoll = useRef<{ id: string; players: string[]; offset: number } | null>(null);
   const settledRoll = useRef<{ id: string; winner: string; players: string[]; offset: number } | null>(null);
   const [settling, setSettling] = useState(false);
-  const voice = useRef<{ id: string; player: ReturnType<typeof createRehearsalVoice> } | null>(null);
+  const voice = useRef<{ id: string; player: ReturnType<typeof createRehearsalVoice>; roster: string[] } | null>(null);
   const lastSpokenPosition = useRef<{ id: string; count: number } | null>(null);
   const [sound, setSound] = useState<{ id: string; state: "loading" | "enabled" | "muted"; stream?: MediaStream } | null>(null);
   const [soundError, setSoundError] = useState("");
-  const currentSound = sound?.id === privateSession ? sound : null;
+  const currentSound = sound?.id === voiceSession ? sound : null;
   const soundState = currentSound?.state;
 
   useEffect(() => () => {
     const current = voice.current;
-    if (current && current.id === privateSession) {
-      current.player.close();
+    if (current && current.id === voiceSession) {
+      if (!batch) current.player.close();
       voice.current = null;
     }
-  }, [privateSession]);
+  }, [batch, voiceSession]);
 
   async function toggleSound(enableOnly = false): Promise<MediaStream | undefined> {
-    if (!privateSession || soundState === "loading") return;
+    if (!voiceSession || soundState === "loading") return;
     setSoundError("");
     try {
-      if (voice.current?.id === privateSession && soundState) {
+      if (voice.current?.id === voiceSession && soundState) {
         const muted = !enableOnly && soundState === "enabled";
         if (!muted) await voice.current.player.resume();
         voice.current.player.mute(muted);
-        setSound({ id: privateSession, state: muted ? "muted" : "enabled", stream: voice.current.player.stream });
+        setSound({ id: voiceSession, state: muted ? "muted" : "enabled", stream: voice.current.player.stream });
         return voice.current.player.stream;
       }
-      const player = createRehearsalVoice();
-      voice.current = { id: privateSession, player };
-      setSound({ id: privateSession, state: "loading" });
+      const player = batch?.voice ?? createRehearsalVoice();
+      voice.current = { id: voiceSession, player, roster: [] };
+      setSound({ id: voiceSession, state: "loading" });
       await player.enable(async () => {
+        if (competitionId) {
+          const body = await hostRequest(officialDrawApi, { action: "audio", id: competitionId });
+          if (voice.current?.player === player) voice.current.roster = body.clips.map(({ name }: { name: string }) => name);
+          return body.clips;
+        }
         const session = await supabase?.auth.getSession();
         const token = session?.data.session?.access_token;
         if (!token) throw new Error("Sign in to enable name announcements.");
-        const response = await fetch(`${practiceDrawApi}/entrants?session=${encodeURIComponent(privateSession)}&audio=1`, {
+        const response = await fetch(`${practiceDrawApi}/entrants?session=${encodeURIComponent(voiceSession)}&audio=1`, {
           headers: { Authorization: `Bearer ${token}` }, cache: "no-store",
         });
         const body = await response.json();
@@ -373,12 +419,12 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
         return body.clips;
       });
       if (voice.current?.player === player) {
-        setSound({ id: privateSession, state: "enabled", stream: player.stream });
+        setSound({ id: voiceSession, state: "enabled", stream: player.stream });
         return player.stream;
       }
     } catch (error) {
-      if (voice.current?.id === privateSession) {
-        voice.current.player.close();
+      if (voice.current?.id === voiceSession) {
+        if (!batch) voice.current.player.close();
         voice.current = null;
       }
       setSound(null);
@@ -394,7 +440,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     if (previous?.id !== value.id || value.players.length < total) finalNameUntil.current = 0;
     if (previous?.id === value.id && previous.players.length < total && value.players.length === total) {
       const player = voice.current?.id === value.id ? voice.current.player : null;
-      const finalHold = privateRehearsal
+      const finalHold = privateRehearsal || value.recordOnly
         ? (player?.durationMs(value.players[total - 1]) ?? 0) + rehearsalPauseAfterReveal(total, total)
         : finalNameHoldMs;
       finalNameUntil.current = performance.now() + finalHold;
@@ -434,7 +480,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     let timer: ReturnType<typeof setTimeout>;
     let fetching = false;
     const controller = new AbortController();
-    const officialUrl = competitionId ? `${officialDrawApi}?competition=${encodeURIComponent(competitionId)}` : null;
+    const officialUrl = competitionId ? `${officialDrawApi}?competition=${encodeURIComponent(competitionId)}${host ? "&host=1" : ""}` : null;
     let delay = 2_000;
     const pump = async () => {
       if (disposed || fetching) return;
@@ -446,7 +492,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           const url = privateSession ? `${practiceDrawApi}/entrants?session=${encodeURIComponent(privateSession)}`
             : officialUrl ?? (pinnedSession ? `${practiceDrawApi}?session=${encodeURIComponent(pinnedSession)}` : practiceDrawApi);
           let headers: HeadersInit | undefined;
-          if (privateSession) {
+          if (privateSession || (competitionId && host)) {
             const { data } = await supabase?.auth.getSession() ?? { data: null };
             if (!data?.session) throw new Error("Sign in with the same System Owner account to open this rehearsal.");
             headers = { Authorization: `Bearer ${data.session.access_token}` };
@@ -498,7 +544,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
     let stillTimer: ReturnType<typeof setInterval> | undefined;
     let endCardTimer: ReturnType<typeof setTimeout> | undefined;
     if (broadcast && revealAt !== null) {
-      if (privateRehearsal && lastSpokenPosition.current?.id !== broadcast.id) {
+      if (voiceSession && lastSpokenPosition.current?.id !== broadcast.id) {
         lastSpokenPosition.current = { id: broadcast.id, count: players.length };
       }
       settledRoll.current = null;
@@ -521,7 +567,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
         } else {
           paintPracticeStage(context, players, null, reduced, undefined, pool, title, holdFinalName);
         }
-        if (!privateRehearsal || !broadcast || !winner) return;
+        if (!voiceSession || !broadcast || !winner) return;
         const announced = lastSpokenPosition.current;
         const count = players.length;
         lastSpokenPosition.current = { id: broadcast.id, count };
@@ -561,7 +607,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
       clearInterval(stillTimer);
       clearTimeout(endCardTimer);
     };
-  }, [broadcast, competitionId, isHost, privateRehearsal]);
+  }, [broadcast, competitionId, isHost, privateRehearsal, voiceSession]);
 
   const players = broadcast?.players ?? [];
   const awaitingReveal = broadcast?.revealAt != null;
@@ -574,7 +620,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
   const caption = total > 1 ? drawRevealCaption(stagePairings(players, total), position) : null;
   const revealLabel = caption ? [caption.phase, caption.slot].filter(Boolean).join(" · ") : total ? `Entry ${position} of ${total}` : null;
   const state = complete && !rolling ? "Draw complete" : rolling || players.length || broadcast?.started
-    ? competitionId ? "Live draw" : privateRehearsal ? "Rehearsal in progress" : "Live rehearsal"
+    ? competitionId ? broadcast?.recordOnly ? "Recording draw" : "Live draw" : privateRehearsal ? "Rehearsal in progress" : "Live rehearsal"
     : privateRehearsal ? broadcast ? "Ready to rehearse" : privateSession ? "Opening rehearsal" : "Load entries to begin" : "Waiting for the host";
 
   const activeView = view && view.id === broadcast?.id ? view.mode : "stage";
@@ -600,7 +646,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           <span className={styles.status}><i data-live={rolling || (players.length > 0 && !complete)} aria-hidden="true" />{state}</span>
         </header>
         <div className={styles.toolbar} aria-label="Draw view">
-          {complete && !rolling ? (
+          {complete && !rolling && (!broadcast?.recordOnly || broadcast.videoUrl) ? (
             <>
               <button type="button" aria-pressed={showBracket} onClick={() => selectView("bracket")}>Show whole bracket</button>
               <button type="button" aria-pressed={showLadder} onClick={() => selectView("ladder")}>Show round-by-round ladder</button>
@@ -611,7 +657,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
               {showResults ? "Back to draw" : showReplay ? "Show draw stage" : "Watch replay"}
             </button>
           ) : null}
-          {privateRehearsal && broadcast && !complete ? (
+          {voiceSession && broadcast && !complete && (privateRehearsal || soundState) ? (
             <button type="button" disabled={soundState === "loading"} onClick={() => void toggleSound()}>
               {soundState === "loading" ? "Loading voice…" : soundState === "enabled" ? "Mute sound" : "Enable sound"}
             </button>
@@ -647,11 +693,12 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
         {isHost && broadcast ? (
           <div hidden={showResults || showReplay}>
             <HostControls key={broadcast.id} broadcast={broadcast} onUpdate={onHostUpdate} stage={stage} settling={settling}
-              privateDraw={privateRehearsal ? {
+              batch={batch} newRehearsal={privateRehearsal ? newPrivateRehearsal : undefined}
+              narration={voiceSession ? {
                 audio: currentSound?.stream,
                 enableAudio: () => toggleSound(true),
                 durationMs: (name) => voice.current?.player.durationMs(name) ?? 0,
-                newRehearsal: newPrivateRehearsal,
+                roster: () => voice.current?.roster ?? [],
               } : undefined} />
           </div>
         ) : null}

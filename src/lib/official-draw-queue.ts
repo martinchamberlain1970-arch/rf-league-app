@@ -5,7 +5,7 @@ export type OfficialDrawQueueItem = {
   id: string;
   name: string;
   approved: number;
-  state: "ready" | "in_progress" | "published" | "blocked";
+  state: "ready" | "in_progress" | "recorded" | "published" | "blocked";
   reason?: string;
 };
 

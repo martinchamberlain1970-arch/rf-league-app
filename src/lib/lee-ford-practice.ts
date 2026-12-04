@@ -32,6 +32,7 @@ export type PracticeBroadcast = {
   pool?: string[];
   title?: string;
   started?: boolean;
+  recordOnly?: boolean;
   published?: boolean;
   roundSchedule?: OfficialDrawRound[];
 };
