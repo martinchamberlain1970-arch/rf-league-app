@@ -35,6 +35,7 @@ export default async function PublicCompetitionFixtures({ searchParams }: { sear
             {model?.selected ? <Link href={competitionFixturesPath} className="underline">All competitions</Link> : null}
             <Link href="/competition-scorecard" className="underline">Score or submit a result</Link>
             <Link href="/player-guide#competition-matches" className="underline">Competition guide</Link>
+            <a href="/guides/Rack-and-Frame-Competition-Player-Guide-2026-27.docx" download className="underline">Download Word guide</a>
             <Link href="/competition-contact" className="underline">Update contact number without an app account</Link>
             <Link href={model?.selected ? `/official-draw/${model.selected.id}` : "/competition-entry/overview"} className="underline">
               {model?.selected ? "Watch draw or replay" : "Entries, live draws and replays"}

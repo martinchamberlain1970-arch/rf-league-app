@@ -97,6 +97,7 @@ export default function PlayerGuidePage() {
         <section id="competition-matches" className="scroll-mt-6 rounded-2xl border border-teal-200 bg-white p-5 shadow-sm">
           <h2 className="text-xl font-bold text-slate-950">Competition guide: fixtures and contacts</h2>
           <p className="mt-2 text-sm text-slate-700">Use these steps once the draw has been published. Your telephone number is not displayed on public fixture pages.</p>
+          <a href="/guides/Rack-and-Frame-Competition-Player-Guide-2026-27.docx" download className="mt-3 inline-flex rounded-xl border border-teal-300 bg-teal-50 px-4 py-2 text-sm font-semibold text-teal-900 hover:bg-teal-100">Download step-by-step Word guide</a>
           <ol className="mt-4 grid gap-3 md:grid-cols-2">
             <li className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><strong className="text-slate-950">1. Find your fixture.</strong> Open <Link href="/competition-fixtures" className="font-semibold text-teal-800 underline">Competition fixtures</Link> for the public draw and round deadline. In the app, your own fixtures are on the dashboard and in <strong>My player profile → My Competitions</strong>.</li>
             <li className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><strong className="text-slate-950">2. Contact your opponent.</strong> Sign in, open the drawn fixture and tap <strong>Contact opponent</strong>. You will see a number only if the opponent has agreed to share it. If none is available, arrange the match through your captain or a league officer.</li>

@@ -92,6 +92,9 @@ export default function HelpPage() {
                 <Link href="/player-guide#competition-matches" className="rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100">
                   Competition guide
                 </Link>
+                <a href="/guides/Rack-and-Frame-Competition-Player-Guide-2026-27.docx" download className="rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100">
+                  Download competition Word guide
+                </a>
               </div>
             </div>
             <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
