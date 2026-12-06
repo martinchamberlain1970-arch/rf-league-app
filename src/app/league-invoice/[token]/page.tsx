@@ -10,6 +10,7 @@ type InvoiceData = {
   invoice: {
     invoice_number: string;
     club_name: string;
+    club_address: string | null;
     recipient_names: string[];
     items: LeagueInvoiceItem[];
     team_breakdown?: InvoiceTeamCharge[] | null;
@@ -100,7 +101,12 @@ export default function PublicLeagueInvoicePage() {
           {invoice.status === "cancelled" ? <p className="mt-6 rounded-xl border border-rose-300 bg-rose-50 p-4 font-bold text-rose-900">This invoice has been cancelled and is not payable.</p> : null}
 
           <section className="mt-8 grid gap-6 sm:grid-cols-2">
-            <div><p className="text-xs font-bold uppercase tracking-wide text-slate-500">Invoice to</p><h2 className="mt-1 text-xl font-black">{invoice.club_name}</h2><p className="mt-2 text-sm text-slate-600">For the attention of:<br />{invoice.recipient_names.join(", ") || "Club captains"}</p></div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Invoice to</p>
+              <h2 className="mt-1 text-xl font-black">{invoice.club_name}</h2>
+              {invoice.club_address ? <p className="mt-1 whitespace-pre-line text-sm text-slate-600">{invoice.club_address}</p> : null}
+              <p className="mt-2 text-sm text-slate-600">For the attention of:<br />{invoice.recipient_names.join(", ") || "Club captains"}</p>
+            </div>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm sm:justify-self-end"><dt className="font-bold text-slate-500">Invoice date</dt><dd className="text-right">{dateLabel(batch.issue_date)}</dd><dt className="font-bold text-slate-500">Payment due</dt><dd className="text-right">{dateLabel(batch.due_date)}</dd><dt className="font-bold text-slate-500">Treasurer</dt><dd className="text-right">{batch.treasurer_name}</dd></dl>
           </section>
 
