@@ -36,6 +36,7 @@ export type PracticeBroadcast = {
   published?: boolean;
   fixedHandicaps?: Record<string, number>;
   ladderEntrants?: string[];
+  hamiltonHandicaps?: Record<string, number>;
   roundSchedule?: OfficialDrawRound[];
 };
 

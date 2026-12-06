@@ -31,6 +31,9 @@ export const isAlberyCompetitionName = (name: string) => /^Albery Cup \(Billiard
 export const isHamiltonCompetitionName = (name: string) =>
   /^Hamilton Cup \((?:Singles Billiards|Billiards Singles)\)(?: - |$)/i.test(name);
 
+export const usesHamiltonEloTargets = (name: string) => isHamiltonCompetitionName(name) && name.endsWith(" - 2026/2027");
+export const hamiltonEloTargetBases = { early: 150, late: 250 } as const;
+
 export const isMickWhiteCompetitionName = (name: string) => /^Mick White\b/i.test(name);
 export const isDivisionOneSeason = (name: string) => /\b(?:division\s+(?:1|one)|first division)\b/i.test(name);
 export const mickWhiteFormat = "Four singles and one doubles · off scratch";
@@ -66,6 +69,12 @@ export function specialCompetitionScoring(name: string, stage?: "early" | "late"
   if (isMickWhiteCompetitionName(name)) return mickWhiteFormat;
   if (isHodgeCompetitionName(name)) return "First to 5 points · 6 singles frames and 3 aggregate points";
   if (isAlberyCompetitionName(name)) return "Race to 300 · cumulative legs to 100, 200 and 300";
+  if (usesHamiltonEloTargets(name)) {
+    const early = `${hamiltonEloTargetBases.early} points plus handicap`;
+    const late = `${hamiltonEloTargetBases.late} points plus handicap`;
+    return stage === "early" ? early : stage === "late" ? late
+      : `${early} through the quarter-finals · ${late} in the semi-finals and final`;
+  }
   if (isHamiltonCompetitionName(name)) {
     if (stage === "early") return "200 up plus handicap";
     if (stage === "late") return "400 up plus twice the handicap";

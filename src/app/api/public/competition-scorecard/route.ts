@@ -1,3 +1,4 @@
+import { hamiltonTargetsForMatch } from "@/lib/hamilton-handicap-server";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { findScorecardLink, hasScorecardOpponents, privateScorecardHeaders, scorecardMatchFields, scorecardSides, scorecardTokenHash } from "@/lib/competition-scorecard-links";
@@ -38,8 +39,12 @@ export async function GET(request: NextRequest) {
     const sides = await scorecardSides(client, { ...match, competition_id: match.competition_id }, competition.data.name);
     const players = await client.from("players").select("id,display_name,full_name").in("id", [...new Set([...sides.home, ...sides.away])]);
     if (players.error) throw players.error;
-    const handicap = await fixedHandicapsForMatch(client, { ...match, competition_id: match.competition_id }, competition.data.name);
-    return reply({ match, competition: competition.data, players: players.data, sides, handicap });
+    const fixture = { ...match, competition_id: match.competition_id };
+    const [handicap, pointsTargets] = await Promise.all([
+      fixedHandicapsForMatch(client, fixture, competition.data.name),
+      hamiltonTargetsForMatch(client, fixture, competition.data.name),
+    ]);
+    return reply({ match, competition: competition.data, players: players.data, sides, handicap, pointsTargets });
   } catch {
     return reply({ error: "The scorecard could not be loaded. Try again." }, 500);
   }

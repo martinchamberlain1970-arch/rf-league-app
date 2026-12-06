@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { competitionFixturesPath, playerWithHandicap } from "@/lib/knockout-fixtures";
 import { competitionDeadlineLabel, competitionEntriesOpen, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { entryRoster, knockoutBestOf, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
-import { competitionEntryFormat, entrantsRequired, isHamiltonCompetitionName, isMickWhiteCompetitionName, specialCompetitionScoring } from "@/lib/public-competition-entry";
+import { competitionEntryFormat, entrantsRequired, isMickWhiteCompetitionName, specialCompetitionScoring, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 import { fetchAllSupabasePages, fetchAllSupabasePagesByChunks } from "@/lib/supabase-pagination";
 
 export const metadata = { title: "Competition entries", robots: { index: false, follow: true } };
@@ -80,7 +80,7 @@ async function loadCompetitionCounts() {
   });
 
   const playerIds = [...new Set(rosters.filter(({ isTeam }) => !isTeam).flatMap(({ ids }) => ids))];
-  const fixedIds = [...closedCompetitions.values()].filter(({ name }) => usesFixedCompetitionHandicaps(name)).map(({ id }) => id);
+  const fixedIds = [...closedCompetitions.values()].filter(({ name }) => usesFixedCompetitionHandicaps(name) || usesHamiltonEloTargets(name)).map(({ id }) => id);
   const [players, teams, fixedHandicaps] = await Promise.all([
     fetchAllSupabasePagesByChunks<{ id: string; display_name: string | null; full_name: string | null; location_id: string | null }, string>(
       playerIds, (ids, from, to) => client.from("players").select("id,display_name,full_name,location_id").in("id", ids).order("id").range(from, to)),
@@ -130,9 +130,7 @@ async function loadCompetitionCounts() {
     const format = competitionEntryFormat(competition);
     const final = knockoutBestOf(knockout_round_best_of, best_of, 1, 1);
     const semi = knockoutBestOf(knockout_round_best_of, best_of, 1, 2);
-    const scoring = isHamiltonCompetitionName(name)
-      ? "Handicapped billiards. Points targets will be confirmed before the draw."
-      : specialCompetitionScoring(name) ?? (best_of === semi && semi === final
+    const scoring = specialCompetitionScoring(name) ?? (best_of === semi && semi === final
         ? `Best of ${best_of} frames`
         : `Best of ${best_of} early · Best of ${semi} in the semi-finals · Best of ${final} in the final`);
     return {

@@ -11,7 +11,7 @@ export default function CompetitionFixtureHandicap({ fixture }: { fixture: Knock
   return (
     <div className="mt-2 space-y-1 rounded-lg bg-teal-50 p-2 text-sm text-teal-950">
       <p className="font-semibold">Fixed competition handicaps</p>
-      {averages.length ? <p>{averages.join(" · ")}</p> : null}
+      {averages.length ? <p>{averages.join(" · ")}{start ? " · Maximum start 40" : ""}</p> : null}
       {start ? <p className="font-semibold">
         {start.homeStart > 0 ? `Home receives ${start.homeStart} points per frame`
           : start.awayStart > 0 ? `Away receives ${start.awayStart} points per frame` : "Level start"}

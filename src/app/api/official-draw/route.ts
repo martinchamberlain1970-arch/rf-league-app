@@ -6,7 +6,7 @@ import { usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps
 import { playerWithHandicap } from "@/lib/knockout-fixtures";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { drawSnapshot, officialReplayBucket, privatePracticeMediaBucket } from "@/lib/lee-ford-practice";
-import { entrantsRequired, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
+import { entrantsRequired, isMickWhiteCompetitionName, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 import { requireLeagueManager } from "@/lib/server-role";
 
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -64,8 +64,9 @@ async function snapshot(client: Service, id: string, name: string, draw: Broadca
   const pool = draw?.roster.map(({ label }) => label) ?? [];
   const result = drawSnapshot({ id, reveals: draw?.reveals ?? [] }, Date.now(), videoUrl, pool);
   const roundSchedule = officialDrawRoundSchedule(name, draw ? knockoutSize(draw.roster.length).rounds : undefined);
-  let fixedLabels: { fixedHandicaps: Record<string, number>; ladderEntrants: string[] } | undefined;
-  if (draw?.published_at && usesFixedCompetitionHandicaps(name)) {
+  let fixedLabels: { fixedHandicaps: Record<string, number>; ladderEntrants: string[]; hamiltonHandicaps?: Record<string, number> } | undefined;
+  const hamilton = usesHamiltonEloTargets(name);
+  if (draw?.published_at && (usesFixedCompetitionHandicaps(name) || hamilton)) {
     const ids = [...new Set(draw.roster.flatMap((entrant) => entrant.ids))];
     const { data, error } = await client.from("competition_fixed_handicaps")
       .select("player_id,handicap").eq("competition_id", id).in("player_id", ids);
@@ -73,6 +74,10 @@ async function snapshot(client: Service, id: string, name: string, draw: Broadca
       const handicaps = new Map<string, number>(data.map(({ player_id, handicap }) => [player_id, handicap]));
       fixedLabels = {
         fixedHandicaps: Object.fromEntries(handicaps),
+        hamiltonHandicaps: hamilton ? Object.fromEntries(draw.roster.flatMap(({ label, ids }) => {
+          const points = handicaps.get(ids[0]);
+          return points === undefined ? [] : [[label, points] as const];
+        })) : undefined,
         ladderEntrants: draw.reveals.slice(0, result.players.length).map(({ seat }) => {
           const entrant = draw.roster[seat];
           const names = entrant.label.split(" / ");

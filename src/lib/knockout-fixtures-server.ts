@@ -1,9 +1,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { competitionDeadlineLabel, fixedCompetitionStarts, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
+import { hamiltonTarget } from "@/lib/hamilton-handicap";
 import { knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
 import { playerWithHandicap, type KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
-import { isAlberyCompetitionName, isHodgeCompetitionName, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
+import { isAlberyCompetitionName, isHodgeCompetitionName, isMickWhiteCompetitionName, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 import { scorecardMatchFields, scorecardSide, type ScorecardParticipants } from "@/lib/competition-scorecard-links";
 import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
 
@@ -71,7 +72,7 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
   const published = cups.filter(({ id }) => draws.has(id));
   const teamIds = published.filter(({ name }) => isMickWhiteCompetitionName(name)).map(({ id }) => id);
   const playerIds = published.filter(({ name }) => !isMickWhiteCompetitionName(name)).map(({ id }) => id);
-  const fixedCupIds = published.filter(({ name }) => usesFixedCompetitionHandicaps(name)).map(({ id }) => id);
+  const fixedCupIds = published.filter(({ name }) => usesFixedCompetitionHandicaps(name) || usesHamiltonEloTargets(name)).map(({ id }) => id);
   const [matches, ties, handicaps, deadlines] = await Promise.all([
     playerIds.length ? fetchAllSupabasePages<Match>((from, to) => client.from("matches")
       .select(`${scorecardMatchFields},winner_player_id`).in("competition_id", playerIds)
@@ -119,8 +120,12 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
   const venueById = new Map((venues.data ?? []).map(({ id, name }) => [id, name]));
   const deadlineByRound = new Map((deadlines.data ?? []).map((row) => [`${row.competition_id}:${row.round_no}`, row.deadline_at]));
   const handicapsByPlayer = new Map((handicaps.data ?? []).map((row) => [`${row.competition_id}:${row.player_id}`, row.handicap]));
-  const playerLabel = (ids: string[], competitionId: string) => ids.map((id) =>
-    playerWithHandicap(players.get(id) ?? "Player", handicapsByPlayer.get(`${competitionId}:${id}`))).join(" & ");
+  const playerLabel = (ids: string[], competitionId: string, billiardsRound?: { round: number; total: number }) => ids.map((id) => {
+    const points = handicapsByPlayer.get(`${competitionId}:${id}`);
+    const label = playerWithHandicap(players.get(id) ?? "Player", points);
+    return billiardsRound && points !== undefined
+      ? `${label} · to ${hamiltonTarget(billiardsRound.round, billiardsRound.total, points)}` : label;
+  }).join(" & ");
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/London" });
 
   for (const cup of published) {
@@ -159,9 +164,10 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
         start: fixedHome.length === requiredOnSide && fixedAway.length === requiredOnSide
           ? fixedCompetitionStarts(fixedHome.map(({ handicap }) => handicap), fixedAway.map(({ handicap }) => handicap)) : undefined,
       } : undefined;
+      const billiardsRound = usesHamiltonEloTargets(cup.name) && status !== "Bye" ? { round: row.round_no ?? 1, total: rounds } : undefined;
       fixtures.push({ roundNo: row.round_no ?? 1, teamCup: false, homeIds: home, awayIds: away, fixture: {
         ...base(row.round_no ?? 1, row.match_no ?? 1), id: row.id, status, winner, handicap,
-        home: playerLabel(home, cup.id) || "Awaiting opponent", away: status === "Bye" ? "Bye" : playerLabel(away, cup.id) || "Awaiting opponent",
+        home: playerLabel(home, cup.id, billiardsRound) || "Awaiting opponent", away: status === "Bye" ? "Bye" : playerLabel(away, cup.id, billiardsRound) || "Awaiting opponent",
         scorecardPath: status === "Ready to play" || status === "In progress" ? `/matches/${row.id}` : undefined,
       } });
     }

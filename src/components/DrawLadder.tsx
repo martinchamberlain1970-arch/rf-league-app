@@ -1,4 +1,6 @@
 import { useState, useSyncExternalStore } from "react";
+import { hamiltonTarget } from "@/lib/hamilton-handicap";
+import { playerWithHandicap } from "@/lib/knockout-fixtures";
 import { knockoutLadder, knockoutRoundLabel } from "@/lib/knockout-draw";
 import type { OfficialDrawRound } from "@/lib/official-draw-schedule";
 import styles from "./LeeFordBroadcast.module.css";
@@ -13,7 +15,9 @@ function subscribeLayout(update: () => void) {
 
 const useCompactLayout = () => useSyncExternalStore(subscribeLayout, () => window.matchMedia(compactLayout).matches, () => false);
 
-export default function DrawLadder({ entrants, schedule }: { entrants: readonly string[]; schedule?: readonly OfficialDrawRound[] }) {
+export default function DrawLadder({ entrants, schedule, hamiltonHandicaps }: {
+  entrants: readonly string[]; schedule?: readonly OfficialDrawRound[]; hamiltonHandicaps?: Record<string, number>;
+}) {
   const rounds = knockoutLadder(entrants);
   const [round, setRound] = useState(0);
   const [matchOffset, setMatchOffset] = useState(0);
@@ -25,6 +29,12 @@ export default function DrawLadder({ entrants, schedule }: { entrants: readonly 
   const date = schedule?.[round];
   const first = page * tiesPerPage;
   const visible = matches.slice(first, first + tiesPerPage);
+  const displayEntrant = (name: string, plays = true) => {
+    const handicap = hamiltonHandicaps?.[name];
+    if (handicap === undefined) return name;
+    const label = playerWithHandicap(name, handicap);
+    return plays ? `${label} · to ${hamiltonTarget(round + 1, rounds.length, handicap)}` : label;
+  };
 
   return (
     <section className={styles.ladder} aria-labelledby="ladder-title">
@@ -43,13 +53,14 @@ export default function DrawLadder({ entrants, schedule }: { entrants: readonly 
           {date.matchNight ? <><br /><time dateTime={date.matchNight.dateTime}>{date.matchNight.label}</time></> : null}
         </p>
       ) : null}
+      {hamiltonHandicaps ? <p className={styles.ladderDate}>This round · {hamiltonTarget(round + 1, rounds.length, 0)} points plus each player’s fixed billiards handicap</p> : null}
       <ol className={styles.pairings} aria-label={label} start={visible[0].number}>
         {visible.map(({ number, home, away }) => (
           <li key={number}>
             <p>Match {number}</p>
             <div>
-              <strong>{home}</strong>
-              {away === null ? <span className={styles.bye}>Bye</span> : <><span>vs</span><strong>{away}</strong></>}
+              <strong>{displayEntrant(home, away !== null)}</strong>
+              {away === null ? <span className={styles.bye}>Bye</span> : <><span>vs</span><strong>{displayEntrant(away)}</strong></>}
             </div>
           </li>
         ))}

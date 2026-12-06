@@ -6881,7 +6881,7 @@ function LeaguePageContent() {
                                   </div>
                                 ) : isHamiltonComp ? (
                                   <div className="w-full rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">
-                                    Hamilton Cup fixed format (Billiards Singles): all rounds up to and including quarter-finals are 200 up + handicap. Semi-final and final are 400 up + (handicap x2).
+                                    Hamilton Cup · {specialCompetitionScoring(c.name)}
                                   </div>
                                 ) : isAlberyComp ? (
                                   <div className="w-full rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs text-indigo-900">

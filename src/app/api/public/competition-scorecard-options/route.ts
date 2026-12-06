@@ -4,7 +4,7 @@ import { hasScorecardOpponents, privateScorecardHeaders, scorecardMatchFields, s
 
 import { usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { playerWithHandicap } from "@/lib/knockout-fixtures";
-import { isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
+import { isMickWhiteCompetitionName, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 
 const reply = (body: object, status = 200) => NextResponse.json(body, { headers: privateScorecardHeaders, status });
 
@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
 
     const [players, fixed] = await Promise.all([
       client.from("players").select("id,display_name,full_name").in("id", ids),
-      usesFixedCompetitionHandicaps(selected.data.name)
+      (usesFixedCompetitionHandicaps(selected.data.name) || usesHamiltonEloTargets(selected.data.name))
         ? client.from("competition_fixed_handicaps").select("player_id,handicap").eq("competition_id", competitionId).in("player_id", ids)
         : { data: [] },
     ]);

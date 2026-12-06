@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import MickWhiteFixtures from "@/components/MickWhiteFixtures";
-import { competitionEntryFormat, competitionEntryTeamName, entrantsRequired, isMickWhiteCompetitionName, specialCompetitionScoring } from "@/lib/public-competition-entry";
+import { competitionEntryFormat, competitionEntryTeamName, entrantsRequired, isMickWhiteCompetitionName, specialCompetitionScoring, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 import RequireAuth from "@/components/RequireAuth";
 import ScreenHeader from "@/components/ScreenHeader";
 import { officialDrawApi } from "@/lib/lee-ford-practice";
@@ -324,7 +324,7 @@ export default function CompetitionPage() {
     }
   }, [entriesLoaded]);
 
-  const fixedCompetitionId = usesFixedCompetitionHandicaps(competition?.name) ? competition?.id : undefined;
+  const fixedCompetitionId = competition && (usesFixedCompetitionHandicaps(competition.name) || usesHamiltonEloTargets(competition.name)) ? competition.id : undefined;
   useEffect(() => {
     if (!fixedCompetitionId) return;
     const controller = new AbortController();
