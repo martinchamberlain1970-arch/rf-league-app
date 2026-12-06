@@ -68,14 +68,14 @@ function ReviewRequests() {
   return <main className="min-h-screen bg-slate-100 p-3 sm:p-6">
     <div className="mx-auto max-w-4xl space-y-4">
       <ScreenHeader title="Competition contact requests" eyebrow="League administration"
-        subtitle="Check each no-login request with the player or their known team captain before approving a number."
+        subtitle="Check each no-login request directly with the player using an existing trusted contact route before approving a number."
         actions={<button type="button" onClick={() => void load()} className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">Refresh</button>} />
       {message ? <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{message}</p> : null}
       {!requests ? <p className="rounded-xl bg-white p-4 text-slate-700">Loading requests…</p>
         : !requests.length ? <p className="rounded-xl bg-white p-4 text-slate-700">No contact changes are awaiting review.</p>
         : <div className="space-y-3">{requests.map((row) => <section key={row.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
           <h2 className="text-lg font-bold text-slate-950">{row.playerName} · {row.teamName}</h2>
-          <p className="mt-1 text-xs text-slate-500">Requested by {row.requester_name} · {new Date(row.created_at).toLocaleString("en-GB")}</p>
+          <p className="mt-1 text-xs text-slate-500">Submitted in the name of {row.requester_name} · {new Date(row.created_at).toLocaleString("en-GB")}</p>
           <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
             <div className="rounded-xl bg-slate-50 p-3"><p className="font-semibold">Current private record</p><p className="mt-1">{row.currentPhone || "No number saved"}</p><p>Sharing: {row.currentSharing ? "Yes" : "No"}</p></div>
             <div className="rounded-xl bg-teal-50 p-3 text-teal-950"><p className="font-semibold">Requested change</p><p className="mt-1">{row.phone_number}</p><p>Share with drawn opponents: {row.phone_share_consent ? "Yes" : "No"}</p></div>
@@ -86,7 +86,7 @@ function ReviewRequests() {
           </label>
           <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
             <input type="checkbox" checked={Boolean(verified[row.id])} onChange={(event) => setVerified((current) => ({ ...current, [row.id]: event.target.checked }))} className="mt-1" />
-            <span>I checked this change with the player or their team captain using an existing trusted contact route.</span>
+            <span>I verified this request directly with the player using an existing trusted contact route.</span>
           </label>
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={busyId === row.id || !verified[row.id] || (notes[row.id]?.trim().length ?? 0) < 8}

@@ -11,7 +11,6 @@ export default function CompetitionContactRequestPage() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [teamId, setTeamId] = useState("");
   const [playerId, setPlayerId] = useState("");
-  const [requesterName, setRequesterName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [phoneShareConsent, setPhoneShareConsent] = useState(false);
   const [confirmOwnership, setConfirmOwnership] = useState(false);
@@ -53,7 +52,7 @@ export default function CompetitionContactRequestPage() {
     try {
       const response = await fetch("/api/public/competition-contact-request", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ teamId, playerId, requesterName, phoneNumber, phoneShareConsent, confirmOwnership, website }),
+        body: JSON.stringify({ teamId, playerId, phoneNumber, phoneShareConsent, confirmOwnership, website }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Request could not be sent.");
@@ -69,11 +68,11 @@ export default function CompetitionContactRequestPage() {
       <header className="rounded-3xl bg-slate-950 p-6 text-white">
         <p className="text-xs font-bold uppercase tracking-[0.2em] text-teal-300">Rack &amp; Frame</p>
         <h1 className="mt-2 text-3xl font-bold">Competition contact number</h1>
-        <p className="mt-2 text-sm text-slate-200">For players who do not use the app. Send your best match-arranging number to the League Secretary for checking.</p>
+        <p className="mt-2 text-sm text-slate-200">For players who do not use the app. Submit your own match-arranging number to the League Secretary for checking.</p>
       </header>
       <section className="rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950">
         <p className="font-semibold">This is a request, not an instant change.</p>
-        <p className="mt-1">The Secretary will confirm it with the player or their team captain before approving it. Your existing number is never shown on this form.</p>
+        <p className="mt-1">Only the player named on the form should submit it. The Secretary will verify the request directly with you before approving it. Your existing number is never shown on this form.</p>
       </section>
       {done ? <section className="rounded-2xl border border-emerald-300 bg-white p-5">
         <p role="status" className="font-semibold text-emerald-900">{message}</p>
@@ -94,21 +93,17 @@ export default function CompetitionContactRequestPage() {
             {players.map((player) => <option key={player.id} value={player.id}>{player.name}</option>)}
           </select>
         </label>
-        <label className="block text-sm font-semibold">Name of person sending this request
-          <input required maxLength={100} value={requesterName} onChange={(event) => setRequesterName(event.target.value)}
-            autoComplete="name" className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 font-normal" />
-        </label>
         <label className="block text-sm font-semibold">Best mobile or telephone number for arranging matches
           <input required type="tel" maxLength={25} value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)}
             autoComplete="tel" className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-3 font-normal" />
         </label>
         <label className="flex items-start gap-3 text-sm text-slate-800">
-          <input type="checkbox" checked={phoneShareConsent} onChange={(event) => setPhoneShareConsent(event.target.checked)} className="mt-1" />
-          <span>Once approved, allow my number to be shown to drawn opponents and relevant team captains for match scheduling. Leave this unticked to keep it private from them.</span>
+          <input required type="checkbox" checked={phoneShareConsent} onChange={(event) => setPhoneShareConsent(event.target.checked)} className="mt-1" />
+          <span>I agree that, once approved, my number will be saved in the app and made available to my drawn opponents and relevant team captains for arranging matches. It will not appear on public fixture pages.</span>
         </label>
         <label className="flex items-start gap-3 text-sm text-slate-800">
           <input required type="checkbox" checked={confirmOwnership} onChange={(event) => setConfirmOwnership(event.target.checked)} className="mt-1" />
-          <span>I am this player, or I have their permission to send this request.</span>
+          <span>I am the player selected above and I am submitting my own number.</span>
         </label>
         {message ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900">{message}</p> : null}
         <button type="submit" disabled={busy || loading || !teams.length}

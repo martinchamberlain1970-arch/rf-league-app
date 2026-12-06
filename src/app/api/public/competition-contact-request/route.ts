@@ -72,13 +72,12 @@ export async function POST(request: NextRequest) {
   if (body.website) return reply({ ok: true, message: "Request received." }, 201);
   const teamId = String(body.teamId ?? "").trim();
   const playerId = String(body.playerId ?? "").trim();
-  const requesterName = String(body.requesterName ?? "").trim();
   const phoneNumber = String(body.phoneNumber ?? "").trim();
   const phoneDigits = phoneNumber.replace(/\D/g, "");
-  if (!uuid.test(teamId) || !uuid.test(playerId) || requesterName.length < 2 || requesterName.length > 100 ||
+  if (!uuid.test(teamId) || !uuid.test(playerId) ||
     !/^\+?[\d\s().-]{10,25}$/.test(phoneNumber) || phoneDigits.length < 10 || phoneDigits.length > 15 ||
-    body.confirmOwnership !== true) {
-    return reply({ error: "Select your team and name, enter a valid number, and confirm the request is authorised." }, 400);
+    body.confirmOwnership !== true || body.phoneShareConsent !== true) {
+    return reply({ error: "Select your team and name, enter a valid number, and confirm this is your own request and that opponents may use the number." }, 400);
   }
   try {
     const client = serviceClient();
@@ -88,6 +87,12 @@ export async function POST(request: NextRequest) {
       .eq("team_id", teamId).eq("season_id", team.season_id).eq("player_id", playerId).maybeSingle();
     if (membership.error) throw membership.error;
     if (!membership.data) return reply({ error: "Select a player from that team." }, 400);
+    const player = await client.from("players").select("full_name,display_name")
+      .eq("id", playerId).eq("is_archived", false).maybeSingle();
+    if (player.error) throw player.error;
+    if (!player.data) return reply({ error: "Select a current player." }, 400);
+    const playerName = player.data.full_name?.trim() || player.data.display_name?.trim();
+    if (!playerName) return reply({ error: "That player's name is missing. Please contact the League Secretary." }, 400);
     const pending = await client.from("competition_contact_requests").select("id")
       .eq("player_id", playerId).eq("status", "pending").limit(1);
     if (pending.error) throw pending.error;
@@ -95,9 +100,9 @@ export async function POST(request: NextRequest) {
     const inserted = await client.from("competition_contact_requests").insert({
       team_id: teamId,
       player_id: playerId,
-      requester_name: requesterName,
+      requester_name: playerName,
       phone_number: phoneNumber,
-      phone_share_consent: body.phoneShareConsent === true,
+      phone_share_consent: true,
     });
     if (inserted.error?.code === "23505") return reply({ error: "A contact request for this player is already awaiting review." }, 409);
     if (inserted.error) throw inserted.error;
