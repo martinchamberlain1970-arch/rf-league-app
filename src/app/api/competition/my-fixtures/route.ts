@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
       }
       return ids.includes(playerId) ? [{ ...fixture, canContact: true }] : [];
     });
-    return reply({ linked: true, fixtures: mine });
+    return reply({ linked: true, playerId, fixtures: mine });
   } catch {
     return reply({ error: "Your competition fixtures could not be loaded." }, 503);
   }

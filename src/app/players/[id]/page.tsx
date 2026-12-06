@@ -234,7 +234,7 @@ export default function PlayerProfilePage() {
   const [showHandicap, setShowHandicap] = useState(true);
   const [showOpponents, setShowOpponents] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [activeProfileView, setActiveProfileView] = useState<"overview" | "ratings" | "history" | "settings">("overview");
+  const [activeProfileView, setActiveProfileView] = useState<"overview" | "ratings" | "history" | "competitions" | "settings">("overview");
   const [ratingSeasonFilter, setRatingSeasonFilter] = useState("current");
   const [historySeasonFilter, setHistorySeasonFilter] = useState("current");
   const [savingContact, setSavingContact] = useState(false);
@@ -432,6 +432,7 @@ export default function PlayerProfilePage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "settings") setActiveProfileView("settings");
     if (params.get("prompt") !== "photo") return;
     setInfoModal({
       title: "Complete your profile",
@@ -1853,15 +1854,14 @@ export default function PlayerProfilePage() {
                   </div>
                 </section>
               ) : null}
-              {canEditOwnContact && userId ? <MyCompetitionFixtures key={userId} userId={userId} /> : null}
-
               {player ? (
                 <nav className="sticky top-2 z-20 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur" aria-label="Player profile sections">
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                     {([
                       ["overview", "Overview"],
                       ["ratings", "Ratings & Handicap"],
                       ["history", "Match History"],
+                      ...(canEditOwnContact ? [["competitions", "My Competitions"] as const] : []),
                       ["settings", "Profile Settings"],
                     ] as const).map(([view, label]) => (
                       <button
@@ -1880,6 +1880,7 @@ export default function PlayerProfilePage() {
                   </div>
                 </nav>
               ) : null}
+              {activeProfileView === "competitions" && canEditOwnContact && userId ? <MyCompetitionFixtures key={userId} userId={userId} /> : null}
               {activeProfileView === "overview" && player && rankingCard ? (
                 <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <div className="rounded-2xl border border-cyan-200 bg-gradient-to-br from-cyan-50 to-white p-4 shadow-sm">
@@ -2465,7 +2466,7 @@ export default function PlayerProfilePage() {
                     </div>
                   </div>
                 ) : null}
-                {canEditOwnContact && !admin.isSuper ? (
+                {canEditOwnContact ? (
                   <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <p className="text-sm font-semibold text-slate-900">Contact Preferences</p>
                     <p className="mt-1 text-xs text-slate-600">
