@@ -520,7 +520,7 @@ export default function CompetitionMatchScorecard({
                   {handicap.homeStart > 0 ? `Home receives ${handicap.homeStart} points per frame`
                     : handicap.awayStart > 0 ? `Away receives ${handicap.awayStart} points per frame` : "Level start"}
                 </p>
-                {handicap.players.length === 4 ? <p>Pair averages, with a maximum start of 40 points per frame.</p> : null}
+                {handicap.players.length === 4 ? <p>Pair averages determine the start, with no maximum.</p> : null}
                 <p className="mt-1">Fixed at ${competitionDeadlineLabel(handicap.lockedAt)} UK time. Enter final scoreboard totals including the start.</p>
               </> : <p className="mt-1">{handicap?.reason ?? "Loading the fixed handicaps…"}</p>}
             </div> : null}

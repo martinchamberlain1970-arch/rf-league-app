@@ -1,4 +1,4 @@
-import { calculateSnookerHandicapStarts, MAX_SNOOKER_START } from "@/lib/snooker-handicap";
+import { calculateSnookerHandicapStarts } from "@/lib/snooker-handicap";
 
 export const fixedHandicapCompetitionNames = [
   "Lee Ford (Singles Handicap) - 2026/2027",
@@ -30,6 +30,6 @@ export function competitionEntriesOpen(deadline: string | null | undefined, now 
 export function fixedCompetitionStarts(home: number[], away: number[]) {
   const homeHandicap = home.reduce((sum, value) => sum + value, 0) / home.length;
   const awayHandicap = away.reduce((sum, value) => sum + value, 0) / away.length;
-  const starts = calculateSnookerHandicapStarts(homeHandicap, awayHandicap, home.length === 2 && away.length === 2 ? MAX_SNOOKER_START : null);
+  const starts = calculateSnookerHandicapStarts(homeHandicap, awayHandicap, null);
   return { homeHandicap, awayHandicap, homeStart: starts.team1, awayStart: starts.team2 };
 }

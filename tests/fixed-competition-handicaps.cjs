@@ -11,10 +11,12 @@ function load(path, dependencies = {}) {
   }).outputText, { exports, require: (name) => dependencies[name] });
   return exports;
 }
-const publicRules = load('src/lib/fixed-competition-handicaps.ts');
+const snookerHandicap = load('src/lib/snooker-handicap.ts');
+const publicRules = load('src/lib/fixed-competition-handicaps.ts', {
+  '@/lib/snooker-handicap': snookerHandicap,
+});
 const { fixedHandicapsForMatch } = load('src/lib/fixed-competition-handicaps-server.ts', {
   '@/lib/fixed-competition-handicaps': publicRules,
-  '@/lib/snooker-handicap': load('src/lib/snooker-handicap.ts'),
 });
 
 const match = {
@@ -43,6 +45,14 @@ test('singles uses the difference of fixed handicaps and doubles averages each p
   assert.equal(doubles.homeHandicap, -8);
   assert.equal(doubles.awayHandicap, 14);
   assert.equal(doubles.awayStart, 22);
+});
+test('Lee Ford and Handicap Doubles both use the full start above 40', () => {
+  const singles = publicRules.fixedCompetitionStarts([-48], [8]);
+  assert.equal(singles.awayStart, 56);
+  const doubles = publicRules.fixedCompetitionStarts([-48, -32], [8, 24]);
+  assert.equal(doubles.homeHandicap, -40);
+  assert.equal(doubles.awayHandicap, 16);
+  assert.equal(doubles.awayStart, 56);
 });
 test('scratch and earlier editions bypass the rule, and missing snapshots never imply scratch', async () => {
   const singles = 'Lee Ford (Singles Handicap) - 2026/2027';
