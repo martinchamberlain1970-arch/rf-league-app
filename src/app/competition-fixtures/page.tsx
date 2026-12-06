@@ -1,5 +1,6 @@
 import Link from "next/link";
 import CompetitionFixtureHandicap from "@/components/CompetitionFixtureHandicap";
+import CompetitionOpponentContact from "@/components/CompetitionOpponentContact";
 import { connection } from "next/server";
 import { competitionFixturesPath } from "@/lib/knockout-fixtures";
 import { competitionFixturesClient, currentKnockoutCompetitions, publishedKnockoutFixtures } from "@/lib/knockout-fixtures-server";
@@ -67,6 +68,7 @@ export default async function PublicCompetitionFixtures({ searchParams }: { sear
                         {schedule.map((line) => <p key={line} className="mt-1 text-sm text-slate-600">{line}</p>)}
                         {status === "Result confirmed" && winner ? <p className="mt-1 text-sm font-semibold">Winner · {winner}{score ? ` · ${score}` : ""}</p> : null}
                         <CompetitionFixtureHandicap fixture={fixture} />
+                        <CompetitionOpponentContact matchId={id} status={status} />
                       </li>
                       );
                     })}

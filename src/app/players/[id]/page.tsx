@@ -2469,7 +2469,7 @@ export default function PlayerProfilePage() {
                   <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3">
                     <p className="text-sm font-semibold text-slate-900">Contact Preferences</p>
                     <p className="mt-1 text-xs text-slate-600">
-                      Add a phone number and choose whether it can be shared for match scheduling.
+                      Add your best mobile number. Tick sharing if you want drawn opponents to use it to arrange matches. Your number is not shown on public fixture pages.
                     </p>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       <input

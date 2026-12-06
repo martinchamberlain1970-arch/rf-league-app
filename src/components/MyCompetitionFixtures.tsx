@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import CompetitionFixtureHandicap from "@/components/CompetitionFixtureHandicap";
+import CompetitionOpponentContact from "@/components/CompetitionOpponentContact";
 import { useEffect, useState } from "react";
 import { competitionFixturesPath, type KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
 import { supabase } from "@/lib/supabase";
@@ -49,6 +50,7 @@ export default function MyCompetitionFixtures({ userId }: { userId: string }) {
               <p className="mt-1 font-semibold text-slate-900">{status === "Bye" ? `${home} · Bye` : `Home · ${home} / Away · ${away}`}</p>
               {schedule.map((line) => <p key={line} className="mt-1 text-sm text-slate-700">{line}</p>)}
               <CompetitionFixtureHandicap fixture={fixture} />
+              <CompetitionOpponentContact matchId={id} status={status} />
               <div className="mt-1 flex flex-wrap gap-3 text-sm font-medium text-teal-800 underline">
                 {scorecardPath ? <Link href={scorecardPath}>Open scorecard</Link> : null}
                 <Link href={`${competitionFixturesPath}?competition=${competitionId}`}>View competition fixtures</Link>
