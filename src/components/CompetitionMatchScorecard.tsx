@@ -7,6 +7,7 @@ import useScorecardDraft from "@/components/useScorecardDraft";
 import ScreenHeader from "@/components/ScreenHeader";
 import MessageModal from "@/components/MessageModal";
 import InfoModal from "@/components/InfoModal";
+import { playerWithHandicap } from "@/lib/knockout-fixtures";
 import { competitionDeadlineLabel, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { supabase } from "@/lib/supabase";
 import { isHodgeCup, scoreHodgeCup, type HodgeSide } from "@/lib/hodge-score";
@@ -270,15 +271,18 @@ export default function CompetitionMatchScorecard({
     [match, scorecardSides]
   );
   const canSubmit = Boolean((guestAccess && "token" in guestAccess) || admin.canManageLeague || (linkedPlayerId && participants.has(linkedPlayerId)));
-  const scorecardSideLabel = (side: "home" | "away") => scorecardSides?.[side].map((id) => named(playerById.get(id))).join(" & ");
+  const fixedById = new Map(handicap?.ready ? handicap.players.map(({ id, handicap: value }) => [id, value]) : []);
+  const playerLabel = (id: string | null | undefined) =>
+    playerWithHandicap(named(playerById.get(id ?? "")), id ? fixedById.get(id) : undefined);
+  const scorecardSideLabel = (side: "home" | "away") => scorecardSides?.[side].map(playerLabel).join(" & ");
   const homeLabel = scorecardSideLabel("home") || (
     match?.team1_player1_id || match?.team1_player2_id
-      ? `${named(playerById.get(match?.team1_player1_id ?? ""))} & ${named(playerById.get(match?.team1_player2_id ?? ""))}`
-      : named(playerById.get(match?.player1_id ?? "")));
+      ? `${playerLabel(match?.team1_player1_id)} & ${playerLabel(match?.team1_player2_id)}`
+      : playerLabel(match?.player1_id));
   const awayLabel = scorecardSideLabel("away") || (
     match?.team2_player1_id || match?.team2_player2_id
-      ? `${named(playerById.get(match?.team2_player1_id ?? ""))} & ${named(playerById.get(match?.team2_player2_id ?? ""))}`
-      : named(playerById.get(match?.player2_id ?? "")));
+      ? `${playerLabel(match?.team2_player1_id)} & ${playerLabel(match?.team2_player2_id)}`
+      : playerLabel(match?.player2_id));
   const breakPlayerOptions = useMemo(() => {
     const opts: Array<{ key: string; label: string; playerId: string | null; enteredName: string | null }> = [];
     const pushPlayer = (id: string | null | undefined) => {
@@ -499,10 +503,9 @@ export default function CompetitionMatchScorecard({
               <p className="font-semibold">Fixed competition handicaps</p>
               {handicap?.ready ? <>
                 <p className="mt-1 font-semibold">
-                  {handicap.homeStart > 0 ? `${homeLabel} receive ${handicap.homeStart} points per frame`
-                    : handicap.awayStart > 0 ? `${awayLabel} receive ${handicap.awayStart} points per frame` : "Level start"}
+                  {handicap.homeStart > 0 ? `Home receives ${handicap.homeStart} points per frame`
+                    : handicap.awayStart > 0 ? `Away receives ${handicap.awayStart} points per frame` : "Level start"}
                 </p>
-                <p className="mt-1">{handicap.players.map(({ id, handicap: points }) => `${named(playerById.get(id))} (${points > 0 ? "+" : ""}${points})`).join(" · ")}</p>
                 <p className="mt-1">Fixed at ${competitionDeadlineLabel(handicap.lockedAt)} UK time. Enter final scoreboard totals including the start.</p>
               </> : <p className="mt-1">{handicap?.reason ?? "Loading the fixed handicaps…"}</p>}
             </div> : null}

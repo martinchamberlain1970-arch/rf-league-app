@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { competitionDeadlineLabel, fixedCompetitionStarts, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
-import type { KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
+import { playerWithHandicap, type KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { isAlberyCompetitionName, isHodgeCompetitionName, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
 import { scorecardMatchFields, scorecardSide, type ScorecardParticipants } from "@/lib/competition-scorecard-links";
@@ -119,7 +119,8 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
   const venueById = new Map((venues.data ?? []).map(({ id, name }) => [id, name]));
   const deadlineByRound = new Map((deadlines.data ?? []).map((row) => [`${row.competition_id}:${row.round_no}`, row.deadline_at]));
   const handicapsByPlayer = new Map((handicaps.data ?? []).map((row) => [`${row.competition_id}:${row.player_id}`, row.handicap]));
-  const playerLabel = (ids: string[]) => ids.map((id) => players.get(id) ?? "Player").join(" & ");
+  const playerLabel = (ids: string[], competitionId: string) => ids.map((id) =>
+    playerWithHandicap(players.get(id) ?? "Player", handicapsByPlayer.get(`${competitionId}:${id}`))).join(" & ");
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/London" });
 
   for (const cup of published) {
@@ -143,7 +144,7 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
         : row.status === "in_progress" ? "In progress" : row.status === "void" ? "Void"
         : home.length && away.length ? "Ready to play" : "Awaiting opponent";
       const winner = row.winner_player_id
-        ? home.includes(row.winner_player_id) ? playerLabel(home) : away.includes(row.winner_player_id) ? playerLabel(away) : undefined
+        ? home.includes(row.winner_player_id) ? playerLabel(home, cup.id) : away.includes(row.winner_player_id) ? playerLabel(away, cup.id) : undefined
         : undefined;
       const requiredOnSide = cup.name.startsWith("Handicap Doubles") ? 2 : 1;
       const fixedSide = (ids: string[]) => ids.flatMap((id) => {
@@ -160,7 +161,7 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
       } : undefined;
       fixtures.push({ roundNo: row.round_no ?? 1, teamCup: false, homeIds: home, awayIds: away, fixture: {
         ...base(row.round_no ?? 1, row.match_no ?? 1), id: row.id, status, winner, handicap,
-        home: playerLabel(home) || "Awaiting opponent", away: status === "Bye" ? "Bye" : playerLabel(away) || "Awaiting opponent",
+        home: playerLabel(home, cup.id) || "Awaiting opponent", away: status === "Bye" ? "Bye" : playerLabel(away, cup.id) || "Awaiting opponent",
         scorecardPath: status === "Ready to play" || status === "In progress" ? `/matches/${row.id}` : undefined,
       } });
     }

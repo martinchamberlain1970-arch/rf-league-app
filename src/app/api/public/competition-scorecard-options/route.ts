@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { hasScorecardOpponents, privateScorecardHeaders, scorecardMatchFields, scorecardPlayerIds } from "@/lib/competition-scorecard-links";
 
+import { usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
+import { playerWithHandicap } from "@/lib/knockout-fixtures";
 import { isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
 
 const reply = (body: object, status = 200) => NextResponse.json(body, { headers: privateScorecardHeaders, status });
@@ -60,9 +62,16 @@ export async function GET(request: NextRequest) {
     const ids = [...new Set(ready.flatMap(scorecardPlayerIds))];
     if (!ids.length) return reply({ fixtures: [] });
 
-    const players = await client.from("players").select("id,display_name,full_name").in("id", ids);
+    const [players, fixed] = await Promise.all([
+      client.from("players").select("id,display_name,full_name").in("id", ids),
+      usesFixedCompetitionHandicaps(selected.data.name)
+        ? client.from("competition_fixed_handicaps").select("player_id,handicap").eq("competition_id", competitionId).in("player_id", ids)
+        : { data: [] },
+    ]);
     if (players.error) throw players.error;
-    const names = new Map(players.data.map((player) => [player.id, player.full_name?.trim() || player.display_name]));
+    const points = new Map((fixed.data ?? []).map(({ player_id, handicap }) => [player_id, handicap]));
+    const names = new Map(players.data.map((player) =>
+      [player.id, playerWithHandicap(player.full_name?.trim() || player.display_name, points.get(player.id))]));
     const label = (side: Array<string | null>) => side.flatMap((id) => id && names.get(id) ? [names.get(id)] : []).join(" & ");
     return reply({
       fixtures: ready.map((match) => ({

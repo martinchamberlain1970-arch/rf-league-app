@@ -2,8 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import Link from "next/link";
 import CompetitionEntryListDialog, { type CompetitionEntryLabel } from "@/components/CompetitionEntryListDialog";
 import { connection } from "next/server";
-import { competitionFixturesPath } from "@/lib/knockout-fixtures";
-import { competitionDeadlineLabel, competitionEntriesOpen } from "@/lib/fixed-competition-handicaps";
+import { competitionFixturesPath, playerWithHandicap } from "@/lib/knockout-fixtures";
+import { competitionDeadlineLabel, competitionEntriesOpen, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { entryRoster, knockoutBestOf, knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
 import { competitionEntryFormat, entrantsRequired, isHamiltonCompetitionName, isMickWhiteCompetitionName, specialCompetitionScoring } from "@/lib/public-competition-entry";
 import { fetchAllSupabasePages, fetchAllSupabasePagesByChunks } from "@/lib/supabase-pagination";
@@ -80,11 +80,15 @@ async function loadCompetitionCounts() {
   });
 
   const playerIds = [...new Set(rosters.filter(({ isTeam }) => !isTeam).flatMap(({ ids }) => ids))];
-  const [players, teams] = await Promise.all([
+  const fixedIds = [...closedCompetitions.values()].filter(({ name }) => usesFixedCompetitionHandicaps(name)).map(({ id }) => id);
+  const [players, teams, fixedHandicaps] = await Promise.all([
     fetchAllSupabasePagesByChunks<{ id: string; display_name: string | null; full_name: string | null; location_id: string | null }, string>(
       playerIds, (ids, from, to) => client.from("players").select("id,display_name,full_name,location_id").in("id", ids).order("id").range(from, to)),
     fetchAllSupabasePages<{ id: string; name: string; location_id: string | null }>((from, to) =>
       client.from("league_teams").select("id,name,location_id").in("season_id", seasons.data.map(({ id }) => id)).order("id").range(from, to)),
+    fixedIds.length ? fetchAllSupabasePages<{ competition_id: string; player_id: string; handicap: number }>((from, to) =>
+      client.from("competition_fixed_handicaps").select("competition_id,player_id,handicap")
+        .in("competition_id", fixedIds).order("competition_id").order("player_id").range(from, to)) : { data: [] },
   ]);
   if (players.error || teams.error) throw new Error("Competition entries are unavailable.");
 
@@ -97,12 +101,16 @@ async function loadCompetitionCounts() {
   if (locations.error) throw new Error("Competition clubs are unavailable.");
 
   const clubsById = new Map((locations.data ?? []).map(({ id, name }) => [id, name.trim()]));
+  const fixedByPlayer = new Map((fixedHandicaps.data ?? []).map(({ competition_id, player_id, handicap }) =>
+    [`${competition_id}:${player_id}`, handicap]));
   const namesByCompetition = new Map<string, CompetitionEntryLabel[]>();
   for (const { entry, ids, isTeam, teamId, required } of rosters) {
     const team = teamId ? teamsById.get(teamId) : undefined;
-    const labels = ids.map((id) => isTeam ? teamsById.get(id)?.name.trim()
-      : playersById.get(id)?.full_name?.trim() || playersById.get(id)?.display_name?.trim())
-      .filter((name): name is string => Boolean(name));
+    const labels = ids.flatMap((id) => {
+      const name = isTeam ? teamsById.get(id)?.name.trim()
+        : playersById.get(id)?.full_name?.trim() || playersById.get(id)?.display_name?.trim();
+      return name ? [playerWithHandicap(name, fixedByPlayer.get(`${entry.competition_id}:${id}`))] : [];
+    });
     const playerClubs = [...new Set(ids.flatMap((id) => {
       const club = clubsById.get(playersById.get(id)?.location_id ?? "");
       return club ? [club] : [];

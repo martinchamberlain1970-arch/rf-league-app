@@ -21,3 +21,6 @@ export type KnockoutFixtureLabel = {
 };
 
 export const signedHandicap = (handicap: number) => handicap > 0 ? `+${handicap}` : String(handicap);
+
+export const playerWithHandicap = (name: string, handicap?: number) =>
+  handicap === undefined ? name : `${name} (${signedHandicap(handicap)})`;

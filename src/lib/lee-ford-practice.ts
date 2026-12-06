@@ -34,6 +34,8 @@ export type PracticeBroadcast = {
   started?: boolean;
   recordOnly?: boolean;
   published?: boolean;
+  fixedHandicaps?: Record<string, number>;
+  ladderEntrants?: string[];
   roundSchedule?: OfficialDrawRound[];
 };
 

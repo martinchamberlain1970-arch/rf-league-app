@@ -703,8 +703,8 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           </div>
         ) : null}
         <div className={styles.content}>
-          {showBracket ? <DrawBracket entrants={players} schedule={broadcast?.roundSchedule} /> : null}
-          {showLadder ? <DrawLadder key={broadcast?.id} entrants={players} schedule={broadcast?.roundSchedule} /> : null}
+          {showBracket ? <DrawBracket entrants={broadcast?.ladderEntrants ?? players} schedule={broadcast?.roundSchedule} /> : null}
+          {showLadder ? <DrawLadder key={broadcast?.id} entrants={broadcast?.ladderEntrants ?? players} schedule={broadcast?.roundSchedule} /> : null}
           {showReplay && broadcast?.videoUrl ? (
             <section className={styles.video} aria-label="Video replay">
               <video controls playsInline preload="metadata" src={broadcast.videoUrl} aria-label={`${heading} draw video replay`} />

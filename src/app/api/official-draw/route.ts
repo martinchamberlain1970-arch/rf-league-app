@@ -2,6 +2,8 @@ import { randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { entryRoster, knockoutBestOf, knockoutMatchFields, knockoutOpeningRound, knockoutSize } from "@/lib/knockout-draw";
+import { usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
+import { playerWithHandicap } from "@/lib/knockout-fixtures";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { drawSnapshot, officialReplayBucket, privatePracticeMediaBucket } from "@/lib/lee-ford-practice";
 import { entrantsRequired, isMickWhiteCompetitionName } from "@/lib/public-competition-entry";
@@ -62,7 +64,26 @@ async function snapshot(client: Service, id: string, name: string, draw: Broadca
   const pool = draw?.roster.map(({ label }) => label) ?? [];
   const result = drawSnapshot({ id, reveals: draw?.reveals ?? [] }, Date.now(), videoUrl, pool);
   const roundSchedule = officialDrawRoundSchedule(name, draw ? knockoutSize(draw.roster.length).rounds : undefined);
-  return { ...result, pool, title: name.replace(/\s-\s\d{4}\/\d{4}$/, ""), published: Boolean(draw?.published_at), started: Boolean(draw), recordOnly, roundSchedule };
+  let fixedLabels: { fixedHandicaps: Record<string, number>; ladderEntrants: string[] } | undefined;
+  if (draw?.published_at && usesFixedCompetitionHandicaps(name)) {
+    const ids = [...new Set(draw.roster.flatMap((entrant) => entrant.ids))];
+    const { data, error } = await client.from("competition_fixed_handicaps")
+      .select("player_id,handicap").eq("competition_id", id).in("player_id", ids);
+    if (!error) {
+      const handicaps = new Map<string, number>(data.map(({ player_id, handicap }) => [player_id, handicap]));
+      fixedLabels = {
+        fixedHandicaps: Object.fromEntries(handicaps),
+        ladderEntrants: draw.reveals.slice(0, result.players.length).map(({ seat }) => {
+          const entrant = draw.roster[seat];
+          const names = entrant.label.split(" / ");
+          return names.length === entrant.ids.length
+            ? names.map((player, index) => playerWithHandicap(player, handicaps.get(entrant.ids[index]))).join(" / ")
+            : entrant.label;
+        }),
+      };
+    }
+  }
+  return { ...result, ...fixedLabels, pool, title: name.replace(/\s-\s\d{4}\/\d{4}$/, ""), published: Boolean(draw?.published_at), started: Boolean(draw), recordOnly, roundSchedule };
 }
 
 async function canHost(request: NextRequest, client: Service) {
