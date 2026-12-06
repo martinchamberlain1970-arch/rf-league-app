@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import MyCompetitionFixtures from "@/components/MyCompetitionFixtures";
 import RequireAuth from "@/components/RequireAuth";
 import ScreenHeader from "@/components/ScreenHeader";
 import { hasSupabaseEnv, supabase } from "@/lib/supabase";
@@ -1852,6 +1853,8 @@ export default function PlayerProfilePage() {
                   </div>
                 </section>
               ) : null}
+              {canEditOwnContact && userId ? <MyCompetitionFixtures key={userId} userId={userId} /> : null}
+
               {player ? (
                 <nav className="sticky top-2 z-20 rounded-2xl border border-slate-200 bg-white/95 p-2 shadow-sm backdrop-blur" aria-label="Player profile sections">
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">

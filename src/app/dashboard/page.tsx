@@ -10,6 +10,7 @@ import { appRoleLabel } from "@/lib/app-roles";
 import { supabase } from "@/lib/supabase";
 import ConfirmModal from "@/components/ConfirmModal";
 import useFeatureAccess from "@/components/useFeatureAccess";
+import MyCompetitionFixtures from "@/components/MyCompetitionFixtures";
 import DashboardActions, { oldestWaiting, type DashboardAction } from "@/components/DashboardActions";
 import { groupTeamCompetitionEntries } from "@/lib/public-competition-entry";
 import { fetchAllSupabasePages } from "@/lib/supabase-pagination";
@@ -1007,6 +1008,7 @@ export default function HomePage() {
             <ImportantAnnouncementBanner announcement={announcement} />
           </div>
           <div className="mx-4 space-y-4 sm:mx-0">
+            {admin.userId && userPlayerId ? <MyCompetitionFixtures key={admin.userId} userId={admin.userId} /> : null}
             {admin.loading ? null : admin.canManageLeague ? (
               <DashboardActions title="Needs your attention" actions={officerActions} />
             ) : (

@@ -184,7 +184,10 @@ export async function POST(request: NextRequest) {
       if (!Number.isSafeInteger(body.expectedCount) || body.expectedCount < 0) return failure("Refresh the draw before continuing.");
       saved = await client.rpc("reveal_official_draw_entry", { p_competition_id: id, p_expected_count: body.expectedCount });
     } else {
-      if (isRecordOnly(draw) && !draw?.replay_path) return failure("Save the recording before publishing the fixtures.", 409);
+      if (draw?.published_at) return reply(await snapshot(client, id, cup.name, draw));
+      if ((isRecordOnly(draw) || body.requireReplay === true) && !draw?.replay_path) {
+        return failure("Save the recording before publishing the fixtures.", 409);
+      }
       if (!draw || draw.reveals.length !== draw.roster.length || draw.reveals.some(({ revealAt }) => Date.parse(revealAt) > Date.now())) {
         return failure("Draw all entrants before publishing the fixtures.", 409);
       }
