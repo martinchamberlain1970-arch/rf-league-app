@@ -18,6 +18,7 @@ export type KnockoutFixtureLabel = {
   score?: string;
   winner?: string;
   scorecardPath?: string;
+  canContact?: boolean;
 };
 
 export const signedHandicap = (handicap: number) => handicap > 0 ? `+${handicap}` : String(handicap);

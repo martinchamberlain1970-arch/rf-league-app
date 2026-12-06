@@ -1,9 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { canManageLeagueRole } from "@/lib/app-roles";
 import { opponentPlayerIdsBySide, opponentTeamIds } from "@/lib/competition-contact-targets";
 import { scorecardMatchFields, scorecardSide, type ScorecardParticipants } from "@/lib/competition-scorecard-links";
-import { resolveServerRole } from "@/lib/server-role";
 
 export const dynamic = "force-dynamic";
 
@@ -39,14 +37,12 @@ export async function GET(request: NextRequest) {
     const { data: { user } } = await createClient(url, anon, { auth: { persistSession: false } }).auth.getUser(token);
     if (!user) return reply({ error: "Sign in to contact your opponent." }, 401);
     const admin = createClient(url, service, { auth: { persistSession: false } });
-    const [role, profile, playerMatch] = await Promise.all([
-      resolveServerRole(admin, user),
+    const [profile, playerMatch] = await Promise.all([
       admin.from("app_users").select("linked_player_id").eq("id", user.id).maybeSingle(),
       admin.from("matches").select(`${scorecardMatchFields},is_archived`).eq("id", matchId).maybeSingle(),
     ]);
     if (profile.error || playerMatch.error) throw profile.error ?? playerMatch.error;
     const requesterPlayerId = profile.data?.linked_player_id as string | null;
-    const isOfficer = canManageLeagueRole(role);
     let competitionId: string;
     let targetPlayerIds: string[] | null = null;
     let targetTeamIds: string[] | null = null;
@@ -71,7 +67,7 @@ export async function GET(request: NextRequest) {
       if (ownMembership?.error) throw ownMembership.error;
       const managedTeamIds = (ownMembership?.data ?? [])
         .filter((member) => member.is_captain || member.is_vice_captain).map((member) => member.team_id);
-      targetTeamIds = opponentTeamIds(row.home_team_id, row.away_team_id, managedTeamIds, isOfficer);
+      targetTeamIds = opponentTeamIds(row.home_team_id, row.away_team_id, managedTeamIds);
       if (!targetTeamIds) return reply({ error: "Only the drawn team captains can view opponent contacts." }, 403);
     }
 
@@ -94,7 +90,7 @@ export async function GET(request: NextRequest) {
         const listed = roster.find((entry) => entry.ids?.[0] === slots[0])?.ids ?? [];
         return [...new Set([...slots, ...listed])];
       };
-      targetPlayerIds = opponentPlayerIdsBySide(expand("home"), expand("away"), requesterPlayerId, isOfficer);
+      targetPlayerIds = opponentPlayerIdsBySide(expand("home"), expand("away"), requesterPlayerId);
       if (!targetPlayerIds) return reply({ error: "Only the drawn players can view opponent contacts." }, 403);
     }
 

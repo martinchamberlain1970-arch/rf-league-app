@@ -34,9 +34,10 @@ export async function GET(request: NextRequest) {
       const ids = [...homeIds, ...awayIds];
       if (teamCup) {
         if (!ids.some((id) => teams.has(id))) return [];
-        return [ids.some((id) => captainTeams.has(id)) ? fixture : { ...fixture, scorecardPath: undefined }];
+        const canContact = ids.some((id) => captainTeams.has(id));
+        return [canContact ? { ...fixture, canContact } : { ...fixture, scorecardPath: undefined, canContact }];
       }
-      return ids.includes(playerId) ? [fixture] : [];
+      return ids.includes(playerId) ? [{ ...fixture, canContact: true }] : [];
     });
     return reply({ linked: true, fixtures: mine });
   } catch {

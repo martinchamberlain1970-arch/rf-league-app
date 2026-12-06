@@ -1,6 +1,6 @@
 import Link from "next/link";
 import CompetitionFixtureHandicap from "@/components/CompetitionFixtureHandicap";
-import CompetitionOpponentContact from "@/components/CompetitionOpponentContact";
+import CompetitionOpponentContact, { CompetitionContactAccessProvider } from "@/components/CompetitionOpponentContact";
 import { connection } from "next/server";
 import { competitionFixturesPath } from "@/lib/knockout-fixtures";
 import { competitionFixturesClient, currentKnockoutCompetitions, publishedKnockoutFixtures } from "@/lib/knockout-fixtures-server";
@@ -50,7 +50,7 @@ export default async function PublicCompetitionFixtures({ searchParams }: { sear
               ))}
             </ul>
           ) : (
-            <section className="space-y-4">
+            <CompetitionContactAccessProvider><section className="space-y-4">
               <h2 className="text-2xl font-bold">{model.selected.name}</h2>
               {!model.published ? <p className="rounded-xl bg-white p-4">Awaiting official draw. Fixtures will appear here after publication.</p>
                 : !byRound.size ? <p className="rounded-xl bg-white p-4">No current fixtures to show.</p> : null}
@@ -75,7 +75,7 @@ export default async function PublicCompetitionFixtures({ searchParams }: { sear
                   </ol>
                 </section>
               ))}
-            </section>
+            </section></CompetitionContactAccessProvider>
           )}
       </div>
     </main>

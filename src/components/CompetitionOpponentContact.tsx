@@ -1,10 +1,35 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
+import type { KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
 
 type Contact = { name: string; phoneNumber: string };
+const ContactAccess = createContext<Set<string> | null>(null);
+
+export function CompetitionContactAccessProvider({ children }: { children: ReactNode }) {
+  const [allowedIds, setAllowedIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const { data: { session } } = await supabase?.auth.getSession() ?? { data: { session: null } };
+        if (!session) return;
+        const response = await fetch("/api/competition/my-fixtures", {
+          headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store", signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const data = await response.json() as { fixtures?: KnockoutFixtureLabel[] };
+        if (!controller.signal.aborted) setAllowedIds(new Set((data.fixtures ?? [])
+          .filter((fixture) => fixture.canContact).map((fixture) => fixture.id)));
+      } catch { /* Keep contacts hidden if access cannot be verified. */ }
+    }
+    void load();
+    return () => controller.abort();
+  }, []);
+  return <ContactAccess.Provider value={allowedIds}>{children}</ContactAccess.Provider>;
+}
 
 function whatsappNumber(phone: string) {
   const digits = phone.replace(/\D/g, "");
@@ -12,13 +37,14 @@ function whatsappNumber(phone: string) {
   return /^447\d{9}$/.test(international) ? international : null;
 }
 
-export default function CompetitionOpponentContact({ matchId, status }: { matchId: string; status: string }) {
+export default function CompetitionOpponentContact({ matchId, status, canContact }: { matchId: string; status: string; canContact?: boolean }) {
+  const allowedIds = useContext(ContactAccess);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [contacts, setContacts] = useState<Contact[] | null>(null);
   const [message, setMessage] = useState("");
   const [signIn, setSignIn] = useState(false);
-  if (!["Ready to play", "In progress", "Awaiting match date"].includes(status)) return null;
+  if (!(canContact ?? allowedIds?.has(matchId)) || !["Ready to play", "In progress", "Awaiting match date"].includes(status)) return null;
 
   async function toggle() {
     if (open) { setOpen(false); return; }

@@ -22,11 +22,11 @@ const match = {
   team2_player1_id: null, team2_player2_id: null,
 };
 
-test('only drawn opponents, or an officer, receive player contact targets', () => {
-  assert.deepEqual(Array.from(contacts.opponentPlayerIds(match, 'home', false)), ['away']);
-  assert.deepEqual(Array.from(contacts.opponentPlayerIds(match, 'away', false)), ['home']);
-  assert.equal(contacts.opponentPlayerIds(match, 'stranger', false), null);
-  assert.deepEqual(Array.from(contacts.opponentPlayerIds(match, null, true)), ['home', 'away']);
+test('only drawn players receive opponent contact targets, regardless of officer status', () => {
+  assert.deepEqual(Array.from(contacts.opponentPlayerIds(match, 'home')), ['away']);
+  assert.deepEqual(Array.from(contacts.opponentPlayerIds(match, 'away')), ['home']);
+  assert.equal(contacts.opponentPlayerIds(match, 'stranger'), null);
+  assert.equal(contacts.opponentPlayerIds(match, null), null);
 });
 
 test('doubles partners receive the opposing pair, not their own side', () => {
@@ -35,17 +35,16 @@ test('doubles partners receive the opposing pair, not their own side', () => {
     team1_player1_id: 'home1', team1_player2_id: 'home2',
     team2_player1_id: 'away1', team2_player2_id: 'away2',
   };
-  assert.deepEqual(Array.from(contacts.opponentPlayerIds(doubles, 'home2', false)), ['away1', 'away2']);
-  assert.equal(contacts.opponentPlayerIds({ ...match, player2_id: null }, 'home', false), null);
+  assert.deepEqual(Array.from(contacts.opponentPlayerIds(doubles, 'home2')), ['away1', 'away2']);
+  assert.equal(contacts.opponentPlayerIds({ ...match, player2_id: null }, 'home'), null);
   assert.deepEqual(Array.from(contacts.opponentPlayerIdsBySide(
-    ['home1', 'home2', 'home3'], ['away1', 'away2', 'away3'], 'home3', false,
+    ['home1', 'home2', 'home3'], ['away1', 'away2', 'away3'], 'home3',
   )), ['away1', 'away2', 'away3']);
 });
 
-test('only the drawn team captain side, or an officer, receives team targets', () => {
-  assert.deepEqual(Array.from(contacts.opponentTeamIds('home', 'away', ['home'], false)), ['away']);
-  assert.deepEqual(Array.from(contacts.opponentTeamIds('home', 'away', ['away'], false)), ['home']);
-  assert.equal(contacts.opponentTeamIds('home', 'away', [], false), null);
-  assert.deepEqual(Array.from(contacts.opponentTeamIds('home', 'away', [], true)), ['home', 'away']);
-  assert.equal(contacts.opponentTeamIds('home', null, ['home'], false), null);
+test('only the drawn team captain side receives team targets', () => {
+  assert.deepEqual(Array.from(contacts.opponentTeamIds('home', 'away', ['home'])), ['away']);
+  assert.deepEqual(Array.from(contacts.opponentTeamIds('home', 'away', ['away'])), ['home']);
+  assert.equal(contacts.opponentTeamIds('home', 'away', []), null);
+  assert.equal(contacts.opponentTeamIds('home', null, ['home']), null);
 });
