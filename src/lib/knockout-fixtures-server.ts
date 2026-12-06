@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { competitionDeadlineLabel, fixedCompetitionStarts, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { hamiltonTarget } from "@/lib/hamilton-handicap";
 import { knockoutRoundLabel, knockoutSize } from "@/lib/knockout-draw";
-import { playerWithHandicap, type KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
+import { competitionPlayerName, playerWithHandicap, type KnockoutFixtureLabel } from "@/lib/knockout-fixtures";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { isAlberyCompetitionName, isHodgeCompetitionName, isMickWhiteCompetitionName, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 import { scorecardMatchFields, scorecardSide, type ScorecardParticipants } from "@/lib/competition-scorecard-links";
@@ -111,7 +111,7 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
     playedFixtureIds.length ? client.from("league_fixtures").select("id,location_id").in("id", playedFixtureIds) : noRows,
   ]);
   if (names.error || teams.error || locationsByFixture.error) throw new Error("Fixture names unavailable");
-  const players = new Map((names.data ?? []).map((row) => [row.id, row.display_name?.trim() || row.full_name?.trim()]));
+  const players = new Map((names.data ?? []).map((row) => [row.id, competitionPlayerName(row)]));
   const teamNames = new Map((teams.data ?? []).map(({ id, name }) => [id, name]));
   const fixtureLocations = new Map((locationsByFixture.data ?? []).map(({ id, location_id }) => [id, location_id]));
   const venueIds = [...new Set([...published.map((cup) => cup.final_venue_location_id), ...fixtureLocations.values()].filter(Boolean))];
