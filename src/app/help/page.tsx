@@ -84,10 +84,13 @@ export default function HelpPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-sky-900">Player Guide</p>
-                  <p className="mt-1 text-sm text-sky-800">Account setup, fixtures, match night, competition entry and what to do if something is wrong.</p>
+                  <p className="mt-1 text-sm text-sky-800">Account setup, fixtures, match night, competition entry, opponent contacts and what to do if something is wrong.</p>
                 </div>
                 <Link href="/player-guide" className="rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100">
                   Open player guide
+                </Link>
+                <Link href="/player-guide#competition-matches" className="rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100">
+                  Competition guide
                 </Link>
               </div>
             </div>

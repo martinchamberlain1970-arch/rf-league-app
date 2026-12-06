@@ -99,7 +99,7 @@ export default function CompetitionContactRequestPage() {
         </label>
         <label className="flex items-start gap-3 text-sm text-slate-800">
           <input required type="checkbox" checked={phoneShareConsent} onChange={(event) => setPhoneShareConsent(event.target.checked)} className="mt-1" />
-          <span>I agree that, once approved, my number will be saved in the app and made available to my drawn opponents and relevant team captains for arranging matches. It will not appear on public fixture pages.</span>
+          <span>I agree that, once approved, my number will be saved in the app and made available to my drawn opponents (or opposing captains in team competitions) for arranging matches. It will not appear on public fixture pages.</span>
         </label>
         <label className="flex items-start gap-3 text-sm text-slate-800">
           <input required type="checkbox" checked={confirmOwnership} onChange={(event) => setConfirmOwnership(event.target.checked)} className="mt-1" />

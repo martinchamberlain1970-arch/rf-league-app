@@ -10,7 +10,7 @@ const sharedAccess = [
   ["Results and corrections", "Review league and competition submissions, approve correct results, return or reject incorrect cards, and deal with fixture-date requests."],
   ["League operation", "Set up leagues, teams, venues and fixtures; publish competitions and maintain league records."],
   ["Players and handicaps", "Review player records, claims, Elo history and handicap changes where league rules require officer action."],
-  ["Registrations and competitions", "Review team registrations, competition entries, draws and submitted competition results."],
+  ["Registrations and competitions", "Review team registrations, competition entries, draws, submitted results and player contact requests. Verify no-login contact requests directly with the named player before approval."],
   ["Club invoicing", "Preview the live charges, check blockers and generate one combined invoice per club after entries have closed and been approved."],
   ["Communications", "Publish announcements, review notifications and access league documents."],
 ] as const;
@@ -86,6 +86,7 @@ export default function LeagueOfficerGuidePage() {
               <Link href="/results" className="rounded-xl bg-slate-900 px-4 py-2 text-sm font-bold text-white">Open Results Queue</Link>
               <Link href="/league-invoices" className="rounded-xl border border-teal-300 bg-white px-4 py-2 text-sm font-bold text-teal-900">Open Club Invoices</Link>
               <Link href="/handicap-consultation-review" className="rounded-xl border border-teal-300 bg-white px-4 py-2 text-sm font-bold text-teal-900">Review Handicap Consultation</Link>
+              <Link href="/competition-contact-requests" className="rounded-xl border border-teal-300 bg-white px-4 py-2 text-sm font-bold text-teal-900">Review Contact Requests</Link>
               <Link href="/league" className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-700">Open League Manager</Link>
             </div>
           </section>

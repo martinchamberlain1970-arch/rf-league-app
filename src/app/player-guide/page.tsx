@@ -61,6 +61,7 @@ const steps = [
 const appAreas = [
   { title: "League Manager", detail: "Fixtures, results, league tables and player tables.", href: "/league" },
   { title: "My Events", detail: "Your upcoming league and competition activity.", href: "/events" },
+  { title: "Competition Fixtures", detail: "Published draws, opponents and round deadlines.", href: "/competition-fixtures" },
   { title: "Notifications", detail: "Reminders, requests and league messages.", href: "/notifications" },
   { title: "Competition Entries", detail: "See competition details and entry status.", href: "/signups" },
   { title: "Handicaps", detail: "Current published handicaps and an explanation of the system.", href: "/display/handicaps" },
@@ -91,6 +92,18 @@ export default function PlayerGuidePage() {
               </ul>
             </article>
           ))}
+        </section>
+
+        <section id="competition-matches" className="scroll-mt-6 rounded-2xl border border-teal-200 bg-white p-5 shadow-sm">
+          <h2 className="text-xl font-bold text-slate-950">Competition guide: fixtures and contacts</h2>
+          <p className="mt-2 text-sm text-slate-700">Use these steps once the draw has been published. Your telephone number is not displayed on public fixture pages.</p>
+          <ol className="mt-4 grid gap-3 md:grid-cols-2">
+            <li className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><strong className="text-slate-950">1. Find your fixture.</strong> Open <Link href="/competition-fixtures" className="font-semibold text-teal-800 underline">Competition fixtures</Link> for the public draw and round deadline. In the app, your own fixtures are on the dashboard and in <strong>My player profile → My Competitions</strong>.</li>
+            <li className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><strong className="text-slate-950">2. Contact your opponent.</strong> Sign in, open the drawn fixture and tap <strong>Contact opponent</strong>. You will see a number only if the opponent has agreed to share it. If none is available, arrange the match through your captain or a league officer.</li>
+            <li className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><strong className="text-slate-950">3. Share your own number.</strong> In the app, open <strong>My player profile → Profile Settings → Contact Preferences</strong>, add your number, tick <strong>Share for scheduling</strong> and save. If you do not use the app, complete the <Link href="/competition-contact" className="font-semibold text-teal-800 underline">player contact request form</Link> yourself. It requires your consent for drawn opponents to use the number; a league officer verifies the request directly with you before it is added.</li>
+            <li className="rounded-xl bg-slate-50 p-4 text-sm text-slate-700"><strong className="text-slate-950">4. Record the result.</strong> After playing, use the <Link href="/competition-scorecard" className="font-semibold text-teal-800 underline">competition scorecard</Link> to submit the result for approval. If you spot a mistake, contact a league officer rather than submitting a duplicate.</li>
+          </ol>
+          <p className="mt-4 text-xs text-slate-600">A shared public contact form cannot prove identity on its own. Only submit your own number; the officer check is required before any public-form request changes your contact settings.</p>
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
