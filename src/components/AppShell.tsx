@@ -58,6 +58,7 @@ export const navigationGroups: NavigationGroup[] = [
     items: [
       { href: "/signups", label: "Competition entries" },
       { href: "/competition-submissions", label: "Team form submissions", officerOnly: true },
+      { href: "/competition-contact-requests", label: "Contact requests", officerOnly: true },
       { href: "/events", label: "Competition match centre" },
       { href: "/events/new", label: "Create competition", administratorOnly: true },
     ],
