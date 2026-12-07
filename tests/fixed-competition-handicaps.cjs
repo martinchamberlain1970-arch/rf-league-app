@@ -54,6 +54,11 @@ test('Lee Ford and Handicap Doubles both use the full start above 40', () => {
   assert.equal(doubles.awayHandicap, 16);
   assert.equal(doubles.awayStart, 56);
 });
+test('the public Division 1 explanation reverses only the agreed eight-point adjustment', () => {
+  assert.equal(publicRules.eloSuggestedHandicapAtEntryClose(0), -8);
+  assert.equal(publicRules.eloSuggestedHandicapAtEntryClose(-16), -24);
+  assert.equal(publicRules.eloSuggestedHandicapAtEntryClose(36), 28);
+});
 test('scratch and earlier editions bypass the rule, and missing snapshots never imply scratch', async () => {
   const singles = 'Lee Ford (Singles Handicap) - 2026/2027';
   assert.equal(await fixedHandicapsForMatch(null, match, 'Cross Cup (Doubles Scratch) - 2026/2027'), null);

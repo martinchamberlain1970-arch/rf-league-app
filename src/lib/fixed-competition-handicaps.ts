@@ -5,6 +5,11 @@ export const fixedHandicapCompetitionNames = [
   "Handicap Doubles - 2026/2027",
 ] as const;
 
+export const divisionOneCompetitionAdjustment = 8;
+
+export const eloSuggestedHandicapAtEntryClose = (fixedHandicap: number) =>
+  fixedHandicap - divisionOneCompetitionAdjustment;
+
 export const usesFixedCompetitionHandicaps = (name?: string | null) =>
   fixedHandicapCompetitionNames.some((competition) => competition === name);
 

@@ -15,6 +15,7 @@ const noRows = { data: [], error: null };
 type Competition = {
   id: string;
   name: string;
+  signup_deadline: string | null;
   final_scheduled_at: string | null;
   final_venue_location_id: string | null;
 };
@@ -29,7 +30,7 @@ type TeamTie = {
   is_bye: boolean; home_team_id: string | null; away_team_id: string | null;
   winner_team_id: string | null; home_points: number | null; away_points: number | null;
 };
-type FixedHandicap = { competition_id: string; player_id: string; handicap: number };
+type FixedHandicap = { competition_id: string; player_id: string; handicap: number; division_one: boolean };
 type Deadline = { competition_id: string; round_no: number; deadline_at: string };
 type LoadedFixture = {
   fixture: KnockoutFixtureLabel;
@@ -49,7 +50,7 @@ export function competitionFixturesClient() {
 export async function currentKnockoutCompetitions(client: SupabaseClient): Promise<Competition[]> {
   const [seasons, cups] = await Promise.all([
     client.from("league_seasons").select("name").eq("is_active", true).eq("is_published", true),
-    client.from("competitions").select("id,name,final_scheduled_at,final_venue_location_id")
+    client.from("competitions").select("id,name,signup_deadline,final_scheduled_at,final_venue_location_id")
       .eq("competition_format", "knockout").eq("is_archived", false).not("is_practice", "is", true)
       .or("signup_open.eq.true,signup_deadline.not.is.null").order("name"),
   ]);
@@ -81,7 +82,7 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
       .select("id,competition_id,round_no,match_no,is_bye,fixture_id,fixture_date,fixture_status,home_points,away_points,home_team_id,away_team_id,winner_team_id")
       .in("competition_id", teamIds).order("id").range(from, to)) : noRows,
     fixedCupIds.length ? fetchAllSupabasePages<FixedHandicap>((from, to) => client.from("competition_fixed_handicaps")
-      .select("competition_id,player_id,handicap").in("competition_id", fixedCupIds)
+      .select("competition_id,player_id,handicap,division_one").in("competition_id", fixedCupIds)
       .order("competition_id").order("player_id").range(from, to)) : noRows,
     fetchAllSupabasePages<Deadline>((from, to) => client.from("competition_round_deadlines").select("competition_id,round_no,deadline_at")
       .in("competition_id", [...draws.keys()]).order("id").range(from, to)),
@@ -120,6 +121,7 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
   const venueById = new Map((venues.data ?? []).map(({ id, name }) => [id, name]));
   const deadlineByRound = new Map((deadlines.data ?? []).map((row) => [`${row.competition_id}:${row.round_no}`, row.deadline_at]));
   const handicapsByPlayer = new Map((handicaps.data ?? []).map((row) => [`${row.competition_id}:${row.player_id}`, row.handicap]));
+  const divisionOneByPlayer = new Map((handicaps.data ?? []).map((row) => [`${row.competition_id}:${row.player_id}`, row.division_one]));
   const playerLabel = (ids: string[], competitionId: string, billiardsRound?: { round: number; total: number }) => ids.map((id) => {
     const points = handicapsByPlayer.get(`${competitionId}:${id}`);
     const label = playerWithHandicap(players.get(id) ?? "Player", points);
@@ -154,7 +156,8 @@ export async function publishedKnockoutFixtures(client: SupabaseClient, cups: Co
       const requiredOnSide = cup.name.startsWith("Handicap Doubles") ? 2 : 1;
       const fixedSide = (ids: string[]) => ids.flatMap((id) => {
         const handicap = handicapsByPlayer.get(`${cup.id}:${id}`);
-        return handicap === undefined ? [] : [{ name: players.get(id) ?? "Player", handicap }];
+        return handicap === undefined ? [] : [{ name: players.get(id) ?? "Player", handicap,
+          divisionOne: divisionOneByPlayer.get(`${cup.id}:${id}`) === true }];
       });
       const fixedHome = fixedSide(home);
       const fixedAway = fixedSide(away);

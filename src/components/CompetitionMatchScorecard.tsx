@@ -521,7 +521,7 @@ export default function CompetitionMatchScorecard({
                     : handicap.awayStart > 0 ? `Away receives ${handicap.awayStart} points per frame` : "Level start"}
                 </p>
                 {handicap.players.length === 4 ? <p>Pair averages determine the start, with no maximum.</p> : null}
-                <p className="mt-1">Fixed at ${competitionDeadlineLabel(handicap.lockedAt)} UK time. Enter final scoreboard totals including the start.</p>
+                <p className="mt-1">Fixed at {competitionDeadlineLabel(handicap.lockedAt)} UK time. Division 1 players use their Elo-suggested handicap plus 8; Premier players use their published handicap. The +8 changes the handicap, not the per-frame start. Enter final scoreboard totals including the start.</p>
               </> : <p className="mt-1">{handicap?.reason ?? "Loading the fixed handicaps…"}</p>}
             </div> : null}
             {isLocked ? <p className="mt-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{match?.status === "bye" ? "First-round bye. No scorecard is needed." : "This match is complete and locked."}</p> : null}

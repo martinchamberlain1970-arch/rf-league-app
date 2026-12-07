@@ -11,8 +11,8 @@ export type KnockoutFixtureLabel = {
   status: "Awaiting opponent" | "Awaiting match date" | "Ready to play" | "In progress" | "Result confirmed" | "Bye" | "Void";
   schedule: string[];
   handicap?: {
-    home: { name: string; handicap: number }[];
-    away: { name: string; handicap: number }[];
+    home: { name: string; handicap: number; divisionOne?: boolean }[];
+    away: { name: string; handicap: number; divisionOne?: boolean }[];
     start?: { homeHandicap: number; awayHandicap: number; homeStart: number; awayStart: number };
   };
   score?: string;

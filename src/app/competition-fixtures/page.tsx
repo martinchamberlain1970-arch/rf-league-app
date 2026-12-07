@@ -3,6 +3,7 @@ import CompetitionFixtureHandicap from "@/components/CompetitionFixtureHandicap"
 import CompetitionOpponentContact, { CompetitionContactAccessProvider } from "@/components/CompetitionOpponentContact";
 import { connection } from "next/server";
 import { competitionFixturesPath } from "@/lib/knockout-fixtures";
+import { competitionDeadlineLabel, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { competitionFixturesClient, currentKnockoutCompetitions, publishedKnockoutFixtures } from "@/lib/knockout-fixtures-server";
 
 export const metadata = { title: "Competition fixtures" };
@@ -55,6 +56,11 @@ export default async function PublicCompetitionFixtures({ searchParams }: { sear
           ) : (
             <CompetitionContactAccessProvider><section className="space-y-4">
               <h2 className="text-2xl font-bold">{model.selected.name}</h2>
+              {usesFixedCompetitionHandicaps(model.selected.name) ? <div className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950">
+                <p className="font-bold">How these competition handicaps work</p>
+                <p className="mt-1">Division 1: take the Elo-suggested handicap at entry close and add 8 points. Premier: use the published playing handicap at entry close. These values stay fixed for the whole competition{model.selected.signup_deadline ? ` (entries closed ${competitionDeadlineLabel(model.selected.signup_deadline)})` : ""}.</p>
+                <p className="mt-1">The +8 changes a Division 1 player’s handicap; it is not an automatic 8-point start. The difference between opponents determines the points received per frame. In doubles, each pair’s handicaps are averaged first. There is no maximum start.</p>
+              </div> : null}
               {!model.published ? <p className="rounded-xl bg-white p-4">Awaiting official draw. Fixtures will appear here after publication.</p>
                 : !byRound.size ? <p className="rounded-xl bg-white p-4">No current fixtures to show.</p> : null}
               {[...byRound].map(([round, matches]) => (
