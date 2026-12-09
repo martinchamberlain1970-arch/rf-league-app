@@ -8,7 +8,7 @@ import { competitionEntryFormat, competitionEntryTeamName, entrantsRequired, isM
 import RequireAuth from "@/components/RequireAuth";
 import ScreenHeader from "@/components/ScreenHeader";
 import { officialDrawApi } from "@/lib/lee-ford-practice";
-import { playerWithHandicap } from "@/lib/knockout-fixtures";
+import { competitionPlayerName, playerWithHandicap } from "@/lib/knockout-fixtures";
 import { competitionDeadlineLabel, competitionEntriesOpen, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { supabase } from "@/lib/supabase";
 import useAdminStatus from "@/components/useAdminStatus";
@@ -339,19 +339,18 @@ export default function CompetitionPage() {
   }, [fixedCompetitionId]);
 
   const fixedPoints = fixedSnapshot?.competitionId === id ? fixedSnapshot?.points : undefined;
-  const shortMap = useMemo(() => new Map(players.map((p) => [p.id, p.display_name])), [players]);
   const fullMap = useMemo(
-    () => new Map(players.map((p) => [p.id, p.full_name?.trim() ? p.full_name : p.display_name])),
+    () => new Map(players.map((p) => [p.id, competitionPlayerName(p)])),
     [players]
   );
   const entryLabel = (entry: Pick<Entry, "id" | "player_id" | "note">) => {
     if (!entry.player_id && isMickWhiteCompetitionName(competition?.name ?? "")) {
       return competitionEntryTeamName(entry.note ?? null);
     }
-    const name = fullMap.get(entry.player_id) ?? shortMap.get(entry.player_id) ?? "Unknown player";
+    const name = fullMap.get(entry.player_id) ?? "Unknown player";
     if (fixedPoints) {
       return entryRoster(entry).map((playerId) => playerWithHandicap(
-        fullMap.get(playerId) ?? shortMap.get(playerId) ?? "Unknown player", fixedPoints[playerId],
+        fullMap.get(playerId) ?? "Unknown player", fixedPoints[playerId],
       )).join(" & ");
     }
     try {
@@ -504,7 +503,7 @@ export default function CompetitionPage() {
   const teamLabelFor = (team: string[]) => {
     const roster = team.length === 2 ? rosterByLead.get(team[0]) : undefined;
     const ids = roster?.length === 3 ? roster : team;
-    return ids.map((id) => playerWithHandicap(shortMap.get(id) ?? "TBC", fixedPoints?.[id])).join(" & ");
+    return ids.map((id) => playerWithHandicap(fullMap.get(id) ?? "TBC", fixedPoints?.[id])).join(" & ");
   };
 
   const bracketRounds = useMemo(() => {
@@ -523,8 +522,8 @@ export default function CompetitionPage() {
       const row: BracketNode[] = [];
       for (let matchNo = 1; matchNo <= matchCount; matchNo += 1) {
         const live = byKey.get(`${roundNo}-${matchNo}`);
-        let p1 = shortMap.get(live?.player1_id ?? "") ?? "TBC";
-        let p2 = shortMap.get(live?.player2_id ?? "") ?? "TBC";
+        let p1 = "TBC";
+        let p2 = "TBC";
         let status: BracketNode["status"] = live?.status ?? "tbc";
         let winnerId = live?.winner_player_id ?? null;
 
@@ -558,7 +557,7 @@ export default function CompetitionPage() {
       out.push(row);
     }
     return out;
-  }, [competition, matches, shortMap, round1MatchCount, rosterByLead, fixedPoints]);
+  }, [competition, matches, fullMap, round1MatchCount, rosterByLead, fixedPoints]);
   const totalBracketRounds = bracketRounds.length;
   const knockout = competition?.competition_format === "knockout";
   const mickWhite = Boolean(competition && isMickWhiteCompetitionName(competition.name));
@@ -668,7 +667,7 @@ export default function CompetitionPage() {
       });
     }
     return out;
-  }, [competition, totalBracketRounds, round1MatchCount, matchesByKey, walkoverMatchIds, rosterByLead, shortMap, fixedPoints]);
+  }, [competition, totalBracketRounds, round1MatchCount, matchesByKey, walkoverMatchIds, rosterByLead, fullMap, fixedPoints]);
 
   const deadlineByRound = new Map(deadlines.map(({ round_no, deadline_at }) => [round_no, deadline_at]));
   const leagueDateFormat = new Intl.DateTimeFormat("en-GB", {
