@@ -288,4 +288,5 @@ test("Hodge can finish before six frames when the winner has five points", () =>
   assert.equal(result.away, 0);
   assert.equal(result.winnerSide, "home");
   assert.match(hodge.scoreHodgeCup(frames.slice(0, 3)).error, /reaches five points/);
+  assert.match(hodge.scoreHodgeCup([...frames, { home: 30, away: 70 }]).error, /after a team reached five points/);
 });

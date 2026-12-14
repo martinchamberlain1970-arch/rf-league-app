@@ -18,6 +18,8 @@ import { entryRoster, knockoutBestOf, knockoutMatchSides, knockoutRosterProblems
 import CompetitionEntryWithdrawal from "@/components/CompetitionEntryWithdrawal";
 import MessageModal from "@/components/MessageModal";
 import { loadLastLeagueFixture, semiFinalScheduleWarning } from "@/lib/competition-schedule";
+import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
+import { confirmedFrameScore } from "@/lib/competition-result-score";
 
 type Competition = {
   id: string;
@@ -79,6 +81,7 @@ type BracketNode = {
   p1: string;
   p2: string;
   winnerId: string | null;
+  result: string | null;
 };
 type FixtureRow = {
   id: string | null;
@@ -89,6 +92,7 @@ type FixtureRow = {
   status: string;
   isPlaceholder: boolean;
   displayMatchNo: number;
+  result: string | null;
 };
 const BRACKET_CARD_HEIGHT = 112;
 const BRACKET_STEP = 136;
@@ -505,6 +509,19 @@ export default function CompetitionPage() {
     const ids = roster?.length === 3 ? roster : team;
     return ids.map((id) => playerWithHandicap(fullMap.get(id) ?? "TBC", fixedPoints?.[id])).join(" & ");
   };
+  const resultForMatch = (match: Match): string | null => {
+    if (match.status !== "complete" || !competition) return null;
+    const winnerSide = resolveWinnerSide(match);
+    if (!winnerSide) return null;
+    const sides = knockoutMatchSides(match);
+    const winner = teamLabelFor(winnerSide === 1 ? sides.home : sides.away);
+    if (!winner) return null;
+    const special = specialCompetitionScoring(competition.name, "early");
+    const isWalkover = frames.some((frame) => frame.match_id === match.id && frame.is_walkover_award);
+    if (special || isWalkover) return `Winner: ${winner}${isWalkover ? " (walkover)" : ""}`;
+    const score = confirmedFrameScore(frames.filter((frame) => frame.match_id === match.id), sides.home, sides.away);
+    return `Winner: ${winner}${score ? ` · ${score}` : ""}`;
+  };
 
   const bracketRounds = useMemo(() => {
     if (!competition || competition.competition_format !== "knockout") return [];
@@ -552,12 +569,13 @@ export default function CompetitionPage() {
           p1,
           p2,
           winnerId,
+          result: live ? resultForMatch(live) : null,
         });
       }
       out.push(row);
     }
     return out;
-  }, [competition, matches, fullMap, round1MatchCount, rosterByLead, fixedPoints]);
+  }, [competition, matches, frames, fullMap, round1MatchCount, rosterByLead, fixedPoints]);
   const totalBracketRounds = bracketRounds.length;
   const knockout = competition?.competition_format === "knockout";
   const mickWhite = Boolean(competition && isMickWhiteCompetitionName(competition.name));
@@ -632,6 +650,7 @@ export default function CompetitionPage() {
             status: getStatusLabel(live),
             isPlaceholder: false,
             displayMatchNo,
+            result: resultForMatch(live),
           });
         } else if (roundNo > 1) {
           const leftDisplay = getDisplayMatchNo(roundNo - 1, (matchNo * 2) - 1);
@@ -645,6 +664,7 @@ export default function CompetitionPage() {
             status: "Pending",
             isPlaceholder: true,
             displayMatchNo,
+            result: null,
           });
         } else {
           rows.push({
@@ -656,6 +676,7 @@ export default function CompetitionPage() {
             status: "Pending",
             isPlaceholder: true,
             displayMatchNo,
+            result: null,
           });
         }
       }
@@ -667,9 +688,17 @@ export default function CompetitionPage() {
       });
     }
     return out;
-  }, [competition, totalBracketRounds, round1MatchCount, matchesByKey, walkoverMatchIds, rosterByLead, fullMap, fixedPoints]);
+  }, [competition, totalBracketRounds, round1MatchCount, matchesByKey, frames, walkoverMatchIds, rosterByLead, fullMap, fixedPoints]);
 
   const deadlineByRound = new Map(deadlines.map(({ round_no, deadline_at }) => [round_no, deadline_at]));
+  const publishedSchedule = competition ? officialDrawRoundSchedule(competition.name, totalBracketRounds) : undefined;
+  const deadlineDateForRound = (roundNo: number) => deadlineByRound.get(roundNo)
+    ?? (publishedSchedule?.[roundNo - 1]?.label.startsWith("Play and submit by ") ? publishedSchedule[roundNo - 1].dateTime : undefined);
+  const scheduleForRound = (roundNo: number) => {
+    const saved = deadlineByRound.get(roundNo);
+    if (saved) return `Play and submit by ${competitionDeadlineLabel(saved)}`;
+    return publishedSchedule?.[roundNo - 1]?.label ?? "Play-by date to be confirmed";
+  };
   const leagueDateFormat = new Intl.DateTimeFormat("en-GB", {
     weekday: "short", day: "numeric", month: "short", timeZone: "Europe/London",
   });
@@ -685,11 +714,14 @@ export default function CompetitionPage() {
   }) : null;
   const myRound = myMatch?.round_no ?? 1;
   const overdueMatches = playableMatches.filter((match) => {
-    const deadline = deadlineByRound.get(match.round_no ?? 1);
-    return deadline && new Date(deadline).getTime() < Date.now();
+    const deadline = deadlineDateForRound(match.round_no ?? 1);
+    if (!deadline) return false;
+    return /^\d{4}-\d{2}-\d{2}$/.test(deadline)
+      ? new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/London" }) > deadline
+      : new Date(deadline).getTime() < Date.now();
   });
   const semiRound = totalBracketRounds - 1;
-  const semiDeadline = deadlineByRound.get(semiRound);
+  const semiDeadline = deadlineDateForRound(semiRound);
   const semiMatches = matches.filter((match) => match.round_no === semiRound);
   const semiFinalsComplete = finalReady || (semiMatches.length === 2 && semiMatches.every(({ status }) => status === "complete" || status === "bye"));
   const scheduleNotice = semiRound > 0 && !semiFinalsComplete
@@ -1013,9 +1045,7 @@ export default function CompetitionPage() {
                     <h3 className="text-lg font-bold text-teal-950">{myMatch ? "My competition match" : "Current round"}</h3>
                     <p className="mt-1 text-sm font-semibold text-teal-950">{getRoundLabel(myMatch ? myRound : currentRound, totalBracketRounds)}</p>
                     {myMatch ? <p className="mt-1 text-sm text-slate-800">{getMatchLabel(myMatch)}</p> : null}
-                    {deadlineByRound.get(myMatch ? myRound : currentRound) ? (
-                      <p className="mt-1 text-sm text-slate-700">Play by {leagueDateFormat.format(new Date(deadlineByRound.get(myMatch ? myRound : currentRound)!))}</p>
-                    ) : <p className="mt-1 text-sm text-slate-700">Play-by date to be confirmed</p>}
+                    <p className="mt-1 text-sm text-slate-700">{scheduleForRound(myMatch ? myRound : currentRound)}</p>
                     {myMatch ? (
                       <Link href={`/matches/${myMatch.id}`} className="mt-3 inline-flex rounded-xl bg-teal-800 px-4 py-2 text-sm font-bold text-white">Submit result</Link>
                     ) : null}
@@ -1064,16 +1094,19 @@ export default function CompetitionPage() {
                         {round.rows.map((m) => (
                           <article key={`${round.roundNo}-${m.matchNo}-${m.id ?? "placeholder"}`} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                             <p className="text-sm text-slate-600">
-                              Round {m.roundNo} · Match {m.displayMatchNo}{deadlineByRound.get(m.roundNo) && !m.isPlaceholder ? ` · Play by ${leagueDateFormat.format(new Date(deadlineByRound.get(m.roundNo)!))}` : ""}
+                              Round {m.roundNo} · Match {m.displayMatchNo}{!m.isPlaceholder ? ` · ${scheduleForRound(m.roundNo)}` : ""}
                             </p>
                             <p className="mt-1 text-2xl font-semibold text-slate-900">{m.label}</p>
                             <p className="mt-1 text-slate-700">Status: {m.status}</p>
+                            {m.result ? <p className="mt-1 font-semibold text-emerald-900">{m.result}</p> : null}
                             <p className="mt-1">
                               <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold uppercase ${fixtureStatusClass(m.status)}`}>{m.status}</span>
                             </p>
-                            {m.id ? (
+                            {m.result ? (
+                              <p className="mt-2 text-sm text-slate-600">Confirmed result shown above.</p>
+                            ) : m.id ? (
                               <Link href={`/matches/${m.id}`} className="mt-2 inline-block text-sm font-medium text-teal-700 underline">
-                                {m.status === "complete" || m.status === "Walkover" ? "View result" : isSuperManager ? "Open match" : "Submit result"}
+                                {isSuperManager ? "Open match" : "Submit result"}
                               </Link>
                             ) : (
                               <p className="mt-2 text-sm text-slate-500">Match will auto-create when feeder results are ready.</p>
@@ -1110,7 +1143,7 @@ export default function CompetitionPage() {
                                       {specialCompetitionScoring(competition.name, node.roundNo >= totalBracketRounds - 1 ? "late" : "early") ?? `Best of ${node.bestOf} frames`}
                                     </p>
                                     <p className="mt-1 text-xs text-slate-700">
-                                      Status: {node.status === "bye" ? "Locked" : node.status === "tbc" ? "TBC" : node.status.replace("_", " ")}
+                                      {node.result ?? `Status: ${node.status === "bye" ? "Locked" : node.status === "tbc" ? "TBC" : node.status.replace("_", " ")}`}
                                     </p>
                                   </article>
                                   {roundIndex < bracketRounds.length - 1 ? (

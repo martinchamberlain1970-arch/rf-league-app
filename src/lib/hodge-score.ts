@@ -12,18 +12,26 @@ export function scoreHodgeCup(
     return { error: "Enter both scores for each frame played. Individual frames cannot be tied." } as const;
   }
 
-  let home = frames.filter((frame) => frame.home > frame.away).length;
-  let away = frames.length - home;
-  for (let index = 0; index < frames.length - 3; index += 1) {
-    const first = frames[index];
-    const second = frames[index + 3];
-    const aggregate = first.home + second.home - first.away - second.away;
-    const bonusWinner = aggregate > 0 ? "home" : aggregate < 0 ? "away" : blackWinners[index];
-    if (bonusWinner !== "home" && bonusWinner !== "away") {
-      return { error: `Frames ${index + 1} and ${index + 4} are level on aggregate. Select who won the respotted black.` } as const;
+  let home = 0;
+  let away = 0;
+  for (let frameIndex = 0; frameIndex < frames.length; frameIndex += 1) {
+    if (Math.max(home, away) >= 5) {
+      return { error: "Remove any frames entered after a team reached five points." } as const;
     }
-    if (bonusWinner === "home") home += 1;
+    const frame = frames[frameIndex];
+    if (frame.home > frame.away) home += 1;
     else away += 1;
+    if (frameIndex >= 3) {
+      const pairIndex = frameIndex - 3;
+      const first = frames[pairIndex];
+      const aggregate = first.home + frame.home - first.away - frame.away;
+      const bonusWinner = aggregate > 0 ? "home" : aggregate < 0 ? "away" : blackWinners[pairIndex];
+      if (bonusWinner !== "home" && bonusWinner !== "away") {
+        return { error: `Frames ${pairIndex + 1} and ${frameIndex + 1} are level on aggregate. Select who won the respotted black.` } as const;
+      }
+      if (bonusWinner === "home") home += 1;
+      else away += 1;
+    }
   }
 
   if (Math.max(home, away) < 5) return { error: "Enter more frames until one team reaches five points." } as const;

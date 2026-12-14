@@ -377,13 +377,16 @@ export default function CompetitionMatchScorecard({
       )) return setMessage("Enter both scores for each frame in order.");
       let homeWins = 0;
       let awayWins = 0;
+      const winsNeeded = Math.floor(Math.max(1, match.best_of) / 2) + 1;
       for (const p of played) {
         if (p.h < 0 || p.a < 0) return setMessage("Frame scores cannot be negative.");
         if (p.h === p.a) return setMessage("Frame scores cannot be tied.");
+        if (homeWins === winsNeeded || awayWins === winsNeeded) {
+          return setMessage("The match was already won. Remove scores entered after the deciding frame.");
+        }
         if (p.h > p.a) homeWins += 1;
         else awayWins += 1;
       }
-      const winsNeeded = Math.floor(Math.max(1, match.best_of) / 2) + 1;
       const winnerWins = Math.max(homeWins, awayWins);
       const loserWins = Math.min(homeWins, awayWins);
       if (winnerWins !== winsNeeded || loserWins >= winsNeeded) {
