@@ -55,11 +55,11 @@ function ProductPreview() {
             <span className="h-2.5 w-2.5 rounded-full bg-amber-300" />
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-300" />
           </div>
-          <span className="rounded-full bg-emerald-300/10 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200">Live league night</span>
+          <span className="rounded-full bg-emerald-300/10 px-3 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-emerald-200">Illustrative match-night view</span>
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-[0.78fr_1.22fr]">
           <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-4">
-            <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-cyan-300">Tonight</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-cyan-300">Example</p>
             <p className="mt-2 text-lg font-black text-white">Premier League</p>
             <div className="mt-5 space-y-3 text-xs">
               {["Live matches", "Fixtures & results", "Player standings", "High breaks"].map((item, index) => (
@@ -108,6 +108,7 @@ export default function ProductPage() {
             <a href="#clubs" className="hover:text-white">For clubs</a>
             <a href="#leagues" className="hover:text-white">For leagues</a>
             <a href="#in-use" className="hover:text-white">Live examples</a>
+            <Link href="/product/install" className="hover:text-white">Use the web app</Link>
           </nav>
           <a href="#enquire" className="rounded-xl border border-cyan-300/30 bg-cyan-300/10 px-4 py-2.5 text-sm font-black text-cyan-100 transition hover:bg-cyan-300 hover:text-slate-950">Book a walkthrough</a>
         </div>
@@ -120,9 +121,10 @@ export default function ProductPage() {
             <h1 className="mt-7 max-w-3xl text-4xl font-black leading-[0.98] tracking-[-0.045em] text-white sm:text-6xl lg:text-7xl">Run your club.<br />Run your league.<br /><span className="bg-gradient-to-r from-cyan-200 via-cyan-300 to-emerald-300 bg-clip-text text-transparent">Keep everyone playing.</span></h1>
             <p className="mt-7 max-w-2xl text-lg leading-8 text-slate-300 sm:text-xl">Rack &amp; Frame brings fixtures, scoring, results, league tables, handicaps, competitions and table bookings into one purpose-built home for pool and snooker.</p>
             <p className="mt-4 max-w-2xl text-base leading-7 text-slate-400">Built through real use at Greenhithe Legion Social Club and in the Gravesend &amp; District Indoor Games League—not adapted from a generic sports system.</p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <a href="#enquire" className="inline-flex items-center justify-center rounded-2xl bg-cyan-300 px-6 py-3.5 font-black text-slate-950 shadow-xl shadow-cyan-950/30 transition hover:bg-cyan-200">Book a walkthrough</a>
-              <a href="/league-hub" className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 font-black text-white transition hover:bg-white/10">View a live league example</a>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Link href="/product/league" className="inline-flex items-center justify-center rounded-2xl bg-cyan-300 px-6 py-3.5 font-black text-slate-950 shadow-xl shadow-cyan-950/30 transition hover:bg-cyan-200">See the League in action</Link>
+              <Link href="/product/club" className="inline-flex items-center justify-center rounded-2xl border border-emerald-300/50 bg-emerald-300/10 px-6 py-3.5 font-black text-emerald-100 transition hover:bg-emerald-300/20">See the Club in action</Link>
+              <a href="#enquire" className="inline-flex items-center justify-center rounded-2xl border border-white/15 bg-white/5 px-6 py-3.5 font-black text-white transition hover:bg-white/10">Book a walkthrough</a>
             </div>
             <p className="mt-4 text-xs font-semibold text-slate-500">An informal look at the live products. No pricing or commitment at this stage.</p>
           </div>
@@ -141,12 +143,19 @@ export default function ProductPage() {
           <div className="max-w-3xl"><p className="text-xs font-black uppercase tracking-[0.28em] text-emerald-300">Proven through everyday use</p><h2 className="mt-4 text-3xl font-black tracking-tight text-white sm:text-5xl">One platform idea, proven in a club and a league.</h2><p className="mt-5 text-lg leading-8 text-slate-400">Rack &amp; Frame is shaped by the people entering scores, rearranging fixtures, reviewing results and keeping local cue sport running every week.</p></div>
           <div className="mt-10 grid gap-5 lg:grid-cols-2">
             <article className="group relative overflow-hidden rounded-[2rem] border border-cyan-300/20 bg-gradient-to-br from-cyan-300/12 to-slate-900 p-7 sm:p-9">
-              <span className="text-xs font-black uppercase tracking-[0.24em] text-cyan-300">Rack &amp; Frame League · Live</span><h3 className="mt-5 text-2xl font-black text-white sm:text-3xl">Gravesend &amp; District Indoor Games League</h3><p className="mt-4 max-w-xl leading-7 text-slate-300">A local snooker league using published fixtures, mobile score entry, approvals, tables, player records, handicaps, competitions, weekly reports and governance tools.</p><a href="/league-hub" className="mt-7 inline-flex items-center font-black text-cyan-200 hover:text-white">Explore the public league hub</a>
+              <span className="text-xs font-black uppercase tracking-[0.24em] text-cyan-300">Rack &amp; Frame League · Live</span><h3 className="mt-5 text-2xl font-black text-white sm:text-3xl">Gravesend &amp; District Indoor Games League</h3><p className="mt-4 max-w-xl leading-7 text-slate-300">A local snooker league using published fixtures, mobile score entry, approvals, tables, player records, handicaps, competitions, weekly reports and governance tools.</p><Link href="/product/league" className="mt-7 inline-flex items-center font-black text-cyan-200 hover:text-white">See the League showcase →</Link>
             </article>
             <article className="group relative overflow-hidden rounded-[2rem] border border-emerald-300/20 bg-gradient-to-br from-emerald-300/12 to-slate-900 p-7 sm:p-9">
-              <span className="text-xs font-black uppercase tracking-[0.24em] text-emerald-300">Rack &amp; Frame Club · Live</span><h3 className="mt-5 text-2xl font-black text-white sm:text-3xl">Greenhithe Legion Social Club</h3><p className="mt-4 max-w-xl leading-7 text-slate-300">Running internal Masters pool and snooker competitions with player fixtures, result entry, league tables, Elo-based handicaps, rescheduling and linked table bookings.</p><span className="mt-7 inline-flex rounded-full border border-emerald-300/20 bg-emerald-300/10 px-3 py-1.5 text-xs font-black uppercase tracking-wide text-emerald-200">Pool and snooker in active use</span>
+              <span className="text-xs font-black uppercase tracking-[0.24em] text-emerald-300">Rack &amp; Frame Club · Live</span><h3 className="mt-5 text-2xl font-black text-white sm:text-3xl">Greenhithe Legion Social Club</h3><p className="mt-4 max-w-xl leading-7 text-slate-300">Running internal Masters pool and snooker competitions with player fixtures, result entry, league tables, Elo-based handicaps, rescheduling and linked table bookings.</p><Link href="/product/club" className="mt-7 inline-flex items-center font-black text-emerald-200 hover:text-white">See the Club showcase →</Link>
             </article>
           </div>
+        </div>
+      </section>
+
+      <section className="border-y border-white/10 bg-slate-950/45 px-4 py-12 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div><p className="text-xs font-black uppercase tracking-[0.24em] text-cyan-300">Use it anywhere</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">A web app your players can keep on their Home Screen.</h2><p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">Open the right Club or League app on your phone, then install it from your browser. No app-store download is needed.</p></div>
+          <Link href="/product/install" className="shrink-0 rounded-xl border border-cyan-300/40 px-5 py-3 text-center font-black text-cyan-100 hover:bg-cyan-300/10">How to use the web apps →</Link>
         </div>
       </section>
 
@@ -181,7 +190,7 @@ export default function ProductPage() {
         </div>
       </section>
 
-      <footer className="relative border-t border-white/10 px-4 py-8 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col gap-5 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between"><div><Image src="/brand/rack-and-frame-wordmark-light.svg" alt="Rack & Frame — Pool and snooker management" width={245} height={49} className="h-11 w-auto opacity-90" /><p className="mt-2 text-xs">Pool and snooker management, built around the game.</p></div><div className="flex flex-wrap gap-5"><a href="#enquire" className="hover:text-white">Enquiries</a><Link href="/privacy" className="hover:text-white">Privacy</Link><Link href="/auth/sign-in" className="hover:text-white">League sign in</Link></div><p>© {new Date().getFullYear()} Martin Chamberlain</p></div></footer>
+      <footer className="relative border-t border-white/10 px-4 py-8 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col gap-5 text-sm text-slate-500 sm:flex-row sm:items-center sm:justify-between"><div><Image src="/brand/rack-and-frame-wordmark-light.svg" alt="Rack & Frame — Pool and snooker management" width={245} height={49} className="h-11 w-auto opacity-90" /><p className="mt-2 text-xs">Pool and snooker management, built around the game.</p></div><div className="flex flex-wrap gap-5"><a href="#enquire" className="hover:text-white">Enquiries</a><Link href="/product/install" className="hover:text-white">Web apps</Link><Link href="/privacy" className="hover:text-white">Privacy</Link><Link href="/auth/sign-in" className="hover:text-white">League sign in</Link></div><p>© {new Date().getFullYear()} Rack &amp; Frame</p></div></footer>
     </main>
   );
 }

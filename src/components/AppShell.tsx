@@ -95,6 +95,7 @@ export const navigationGroups: NavigationGroup[] = [
       { href: "/captain-guide", label: "Captain guide" },
       { href: "/league-officer-guide", label: "Officer guides", officerOnly: true },
       { href: "/help", label: "Help & user guides" },
+      { href: "/install", label: "Install the web app" },
       { href: "/legal", label: "Legal & privacy" },
     ],
   },

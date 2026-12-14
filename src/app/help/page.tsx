@@ -89,6 +89,9 @@ export default function HelpPage() {
                 <Link href="/player-guide" className="rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100">
                   Open player guide
                 </Link>
+                <Link href="/install" className="rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100">
+                  Install the web app
+                </Link>
                 <Link href="/player-guide#competition-matches" className="rounded-xl border border-sky-300 bg-white px-4 py-2 text-sm font-medium text-sky-900 hover:bg-sky-100">
                   Competition guide
                 </Link>
