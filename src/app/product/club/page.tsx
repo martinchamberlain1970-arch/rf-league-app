@@ -24,16 +24,16 @@ export default function ClubShowcasePage() {
             <h1 className="mt-5 text-4xl font-black leading-tight tracking-tight sm:text-6xl">Give your club competitions a home of their own.</h1>
             <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300">Greenhithe Legion Social Club uses the Club version of Rack &amp; Frame for its internal pool and snooker competitions. Members can follow fixtures and rankings, while organisers handle results, handicaps, reschedules and linked table bookings.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#club-preview" className="rounded-xl bg-emerald-300 px-5 py-3 font-black text-slate-950 hover:bg-emerald-200">See the club journey</a>
+              <a href="#club-preview" className="rounded-xl bg-emerald-300 px-5 py-3 font-black text-slate-950 hover:bg-emerald-200">Preview how the Club app works</a>
               <Link href="/product#enquire" className="rounded-xl border border-white/20 px-5 py-3 font-black hover:bg-white/10">Book a club walkthrough</Link>
             </div>
-            <p className="mt-4 text-sm text-slate-400">The live member area is private. The preview below illustrates the workflow without exposing member information.</p>
+            <p className="mt-4 text-sm text-slate-400">Club members sign in to use the live app. The example below uses sample content; no member records are shown.</p>
           </div>
 
           <div id="club-preview" className="scroll-mt-6 rounded-3xl border border-emerald-300/20 bg-gradient-to-br from-emerald-300/10 to-slate-900 p-5 shadow-2xl sm:p-8">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-5">
-              <div><p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">Rack &amp; Frame Club</p><h2 className="mt-2 text-xl font-black">Member competition view</h2></div>
-              <span className="rounded-full border border-white/15 px-3 py-1 text-xs font-bold text-slate-300">Illustrative preview</span>
+              <div><p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-300">Rack &amp; Frame Club</p><h2 className="mt-2 text-xl font-black">Example member view</h2></div>
+              <span className="rounded-full border border-white/15 px-3 py-1 text-xs font-bold text-slate-300">Sample content</span>
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-white/10 bg-slate-950/60 p-5">
