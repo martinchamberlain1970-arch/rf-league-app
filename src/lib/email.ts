@@ -1,3 +1,5 @@
+import { renderSystemEmail } from "@/lib/system-email-template";
+
 const resendApiKey = process.env.RESEND_API_KEY?.trim() ?? "";
 const defaultRecipient = process.env.NOTIFICATION_EMAIL_TO?.trim() || process.env.SUPER_ADMIN_EMAIL?.trim() || "";
 const configuredSender = process.env.EMAIL_FROM?.trim() ?? "";
@@ -9,6 +11,8 @@ type SendEmailOptions = {
   text: string;
   html?: string;
   idempotencyKey?: string;
+  actionUrl?: string;
+  actionLabel?: string;
 };
 
 export function notificationEmailIsConfigured() {
@@ -35,7 +39,7 @@ export async function sendNotificationEmail(options: SendEmailOptions): Promise<
       to: [to],
       subject: options.subject,
       text: options.text,
-      html: options.html ?? `<pre>${escapeHtml(options.text)}</pre>`,
+      html: options.html ?? renderSystemEmail(options),
     }),
   });
 
@@ -45,11 +49,4 @@ export async function sendNotificationEmail(options: SendEmailOptions): Promise<
   }
 
   return { sent: true };
-}
-
-function escapeHtml(value: string) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
 }

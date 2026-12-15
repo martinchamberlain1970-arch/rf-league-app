@@ -13,7 +13,16 @@ function notificationUrl(path?: string) {
     process.env.SITE_URL?.trim() ||
     process.env.APP_URL?.trim() ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "");
-  return configuredBase ? new URL(path, configuredBase.endsWith("/") ? configuredBase : `${configuredBase}/`).toString() : path;
+  const base = configuredBase || "https://rf-league-app.vercel.app";
+  return new URL(path, base.endsWith("/") ? base : `${base}/`).toString();
+}
+
+function emailNextStep(title: string) {
+  const lower = title.toLowerCase();
+  if (lower.includes("awaiting") || lower.includes("still needs")) return "Please open the app to review this item and complete any action needed.";
+  if (lower.includes("needs attention") || lower.includes("declined")) return "Please open the app for the full details and next steps.";
+  if (lower.includes("approved") || lower.includes("confirmed")) return "The latest confirmed details are available in the app.";
+  return "You can view the latest details in the app.";
 }
 
 export function pushIsConfigured() {
@@ -90,7 +99,9 @@ export async function sendPushToUserIds(client: SupabaseClient, userIds: string[
         const delivery = await sendNotificationEmail({
           to: email,
           subject: payload.title,
-          text: `${payload.body}${payload.url ? `\n\nOpen Rack & Frame: ${notificationUrl(payload.url)}` : ""}`,
+          text: `${payload.body}\n\n${emailNextStep(payload.title)}${payload.url ? `\n\nOpen Rack & Frame: ${notificationUrl(payload.url)}` : ""}`,
+          actionUrl: payload.url ? notificationUrl(payload.url) : undefined,
+          actionLabel: payload.title.toLowerCase().includes("awaiting") ? "Review in Rack & Frame" : "View in Rack & Frame",
         });
         if (delivery.sent) emailSent += 1;
         else emailFailed += 1;
