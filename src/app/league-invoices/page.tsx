@@ -15,7 +15,7 @@ type Season = { id: string; name: string; is_active?: boolean | null; is_publish
 type Competition = { id: string; name: string; signup_open: boolean; signup_deadline?: string | null; is_archived?: boolean | null; is_completed?: boolean | null };
 type EntryCount = { competitionId: string; approved: number; pending: number };
 type Batch = { id: string; league_name: string; treasurer_name: string; issue_date: string; due_date: string; created_at: string };
-type IssuedInvoice = { id: string; batch_id: string; public_token: string; invoice_number: string; club_name: string; total_pence: number; status: string; issued_at: string };
+type IssuedInvoice = { id: string; batch_id: string; public_token: string; invoice_number: string; location_id: string | null; club_name: string; total_pence: number; status: string; issued_at: string };
 type LoadResult = { seasons?: Season[]; competitions?: Competition[]; entryCounts?: EntryCount[]; batches?: Batch[]; invoices?: IssuedInvoice[]; migrationRequired?: boolean; error?: string };
 
 const isoDate = (date: Date) => date.toISOString().slice(0, 10);
@@ -24,7 +24,7 @@ const money = (pence: number) => new Intl.NumberFormat("en-GB", { style: "curren
 export default function LeagueInvoicesPage() {
   const admin = useAdminStatus();
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<"preview" | "generate" | null>(null);
+  const [busy, setBusy] = useState<"preview" | "generate" | "reissue" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [seasons, setSeasons] = useState<Season[]>([]);
   const [competitions, setCompetitions] = useState<Competition[]>([]);
@@ -135,6 +135,20 @@ export default function LeagueInvoicesPage() {
     }
   };
 
+  const reissueInvoice = async (invoice: IssuedInvoice, newTotalPence: number) => {
+    if (!window.confirm(`Cancel ${invoice.invoice_number} (${money(invoice.total_pence)}) and issue a corrected ${invoice.club_name} invoice for ${money(newTotalPence)}? No other club invoices will change.`)) return;
+    setBusy("reissue"); setMessage(null);
+    try {
+      const result = await request({ action: "reissue", sourceInvoiceId: invoice.id });
+      await load();
+      setMessage(`${result.cancelledInvoiceNumber} cancelled. Corrected invoice ${result.invoice.invoice_number} issued for ${money(result.invoice.total_pence)}. Share only the new invoice link.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The corrected invoice could not be issued.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const entryCountByCompetition = useMemo(() => new Map(entryCounts.map((count) => [count.competitionId, count])), [entryCounts]);
   const invoicesByBatch = useMemo(() => {
     const map = new Map<string, IssuedInvoice[]>();
@@ -194,7 +208,7 @@ export default function LeagueInvoicesPage() {
               </div>
             </details>
 
-            {batches.length ? <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><summary className="cursor-pointer font-bold text-slate-950">Generated invoice runs · {batches.length}</summary><div className="mt-4 space-y-4">{batches.map((batch) => <article key={batch.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-2"><div><strong>{new Date(`${batch.issue_date}T12:00:00`).toLocaleDateString("en-GB", { dateStyle: "long" })}</strong><p className="text-xs text-slate-500">Treasurer: {batch.treasurer_name} · Due {new Date(`${batch.due_date}T12:00:00`).toLocaleDateString("en-GB")}</p></div><span className="font-bold">{money((invoicesByBatch.get(batch.id) ?? []).reduce((sum, invoice) => sum + invoice.total_pence, 0))}</span></div><div className="mt-3 flex flex-wrap gap-2">{(invoicesByBatch.get(batch.id) ?? []).map((invoice) => <Link key={invoice.id} href={`/league-invoice/${invoice.public_token}`} target="_blank" className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-700">{invoice.invoice_number} · {invoice.club_name} · {money(invoice.total_pence)}</Link>)}</div><InvoiceCaptainNotices batchId={batch.id} /></article>)}</div></details> : null}
+            {batches.length ? <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"><summary className="cursor-pointer font-bold text-slate-950">Generated invoice runs · {batches.length}</summary><div className="mt-4 space-y-4">{batches.map((batch) => <article key={batch.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex flex-wrap justify-between gap-2"><div><strong>{new Date(`${batch.issue_date}T12:00:00`).toLocaleDateString("en-GB", { dateStyle: "long" })}</strong><p className="text-xs text-slate-500">Treasurer: {batch.treasurer_name} · Due {new Date(`${batch.due_date}T12:00:00`).toLocaleDateString("en-GB")}</p></div><span className="font-bold">{money((invoicesByBatch.get(batch.id) ?? []).filter((invoice) => invoice.status !== "cancelled").reduce((sum, invoice) => sum + invoice.total_pence, 0))}</span></div><div className="mt-3 flex flex-wrap gap-2">{(invoicesByBatch.get(batch.id) ?? []).map((invoice) => { const current = preview?.invoices.find((candidate) => candidate.locationId === invoice.location_id); const changed = invoice.status === "issued" && current && current.totalPence !== invoice.total_pence; return <div key={invoice.id} className="flex flex-wrap items-center gap-2"><Link href={`/league-invoice/${invoice.public_token}`} target="_blank" className={`rounded-lg border px-3 py-2 text-sm font-bold ${invoice.status === "cancelled" ? "border-rose-200 bg-rose-50 text-rose-800" : "border-slate-300 bg-slate-50 text-slate-700"}`}>{invoice.invoice_number} · {invoice.club_name} · {money(invoice.total_pence)}{invoice.status === "cancelled" ? " · Cancelled" : ""}</Link>{changed ? <button type="button" disabled={Boolean(busy) || loading || Boolean(preview?.blockers.length)} onClick={() => void reissueInvoice(invoice, current.totalPence)} className="rounded-lg border border-teal-700 bg-white px-3 py-2 text-sm font-bold text-teal-800 disabled:opacity-50">Correct to {money(current.totalPence)}</button> : null}</div>; })}</div><InvoiceCaptainNotices batchId={batch.id} /></article>)}</div></details> : null}
           </> : null}
         </RequireAuth>
       </div>

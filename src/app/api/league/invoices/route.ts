@@ -57,7 +57,8 @@ async function loadBillingData(client: SupabaseClient) {
 }
 
 type InvoiceRequest = {
-  action?: "preview" | "generate";
+  action?: "preview" | "generate" | "reissue";
+  sourceInvoiceId?: string;
   leagueName?: string;
   treasurerName?: string;
   issueDate?: string;
@@ -105,7 +106,7 @@ export async function GET(req: NextRequest) {
     const [data, batchesRes, invoicesRes] = await Promise.all([
       loadBillingData(adminClient),
       adminClient.from("league_invoice_batches").select("id,league_name,treasurer_name,issue_date,due_date,created_at").order("created_at", { ascending: false }).limit(20),
-      adminClient.from("league_invoices").select("id,batch_id,public_token,invoice_number,club_name,total_pence,status,issued_at").order("issued_at", { ascending: false }).limit(200),
+      adminClient.from("league_invoices").select("id,batch_id,public_token,invoice_number,location_id,club_name,total_pence,status,issued_at").order("issued_at", { ascending: false }).limit(200),
     ]);
     const missingInvoices = batchesRes.error?.message?.toLowerCase().includes("does not exist") || invoicesRes.error?.message?.toLowerCase().includes("does not exist") || batchesRes.error?.message?.toLowerCase().includes("schema cache") || invoicesRes.error?.message?.toLowerCase().includes("schema cache");
     if ((batchesRes.error || invoicesRes.error) && !missingInvoices) throw new Error(batchesRes.error?.message ?? invoicesRes.error?.message);
@@ -130,6 +131,99 @@ export async function POST(req: NextRequest) {
   try {
     const { adminClient, user } = await authorizeLeagueInvoice(req);
     const body = (await req.json().catch(() => ({}))) as InvoiceRequest;
+    if (body.action === "reissue") {
+      if (!/^[0-9a-f-]{36}$/i.test(String(body.sourceInvoiceId ?? ""))) throw new Error("Select an invoice to correct.");
+      const sourceRes = await adminClient.from("league_invoices")
+        .select("id,batch_id,invoice_number,location_id,club_name,total_pence,status")
+        .eq("id", body.sourceInvoiceId).single();
+      if (sourceRes.error || !sourceRes.data) throw new Error("The original invoice could not be found.");
+      const source = sourceRes.data;
+      if (source.status !== "issued") throw new Error("Only an unpaid, issued invoice can be corrected.");
+      if (!source.location_id) throw new Error("The original invoice has no linked club.");
+      const originalBatchRes = await adminClient.from("league_invoice_batches")
+        .select("league_name,treasurer_name,due_date,payment_instructions,season_ids,competition_ids,league_team_fee_pence,individual_fee_pence,mick_white_team_fee_pence")
+        .eq("id", source.batch_id).single();
+      if (originalBatchRes.error || !originalBatchRes.data) throw new Error("The original invoice settings could not be found.");
+      const originalBatch = originalBatchRes.data;
+      const issueDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+      if (originalBatch.due_date < issueDate) throw new Error("The original payment due date has passed. Set a new due date before correcting this invoice.");
+      const data = await loadBillingData(adminClient);
+      const preview = buildLeagueInvoicePreview({
+        selectedSeasonIds: originalBatch.season_ids,
+        selectedCompetitionIds: originalBatch.competition_ids,
+        teamFeePence: originalBatch.league_team_fee_pence,
+        individualFeePence: originalBatch.individual_fee_pence,
+        mickWhiteTeamFeePence: originalBatch.mick_white_team_fee_pence,
+        ...data,
+      });
+      if (preview.blockers.length) throw new Error(`Invoice cannot be corrected yet. ${preview.blockers.join(" ")}`);
+      const corrected = preview.invoices.find((invoice) => invoice.locationId === source.location_id);
+      if (!corrected) throw new Error("The club is not present in the current invoice preview.");
+      if (corrected.totalPence === source.total_pence) throw new Error("The club total has not changed. No replacement invoice was created.");
+
+      const batchRes = await adminClient.from("league_invoice_batches").insert({
+        league_name: originalBatch.league_name,
+        treasurer_name: originalBatch.treasurer_name,
+        issue_date: issueDate,
+        due_date: originalBatch.due_date,
+        payment_instructions: originalBatch.payment_instructions,
+        season_ids: originalBatch.season_ids,
+        competition_ids: originalBatch.competition_ids,
+        league_team_fee_pence: originalBatch.league_team_fee_pence,
+        individual_fee_pence: originalBatch.individual_fee_pence,
+        mick_white_team_fee_pence: originalBatch.mick_white_team_fee_pence,
+        created_by_user_id: user.id,
+      }).select("id").single();
+      if (batchRes.error || !batchRes.data) throw new Error(batchRes.error?.message ?? "Could not create the correction run.");
+      try {
+        const prefix = `GDIGL-${issueDate.slice(0, 4)}-`;
+        const existingRes = await adminClient.from("league_invoices").select("invoice_number").like("invoice_number", `${prefix}%`);
+        if (existingRes.error) throw new Error(existingRes.error.message);
+        const used = new Set((existingRes.data ?? []).map((invoice) => invoice.invoice_number));
+        let sequence = 1;
+        while (used.has(`${prefix}${String(sequence).padStart(3, "0")}`)) sequence += 1;
+        const invoiceNumber = `${prefix}${String(sequence).padStart(3, "0")}`;
+        const insertedRes = await adminClient.from("league_invoices").insert({
+          batch_id: batchRes.data.id,
+          invoice_number: invoiceNumber,
+          location_id: corrected.locationId,
+          club_name: corrected.clubName,
+          recipient_names: corrected.recipientNames,
+          items: corrected.items,
+          team_breakdown: buildInvoiceTeamBreakdown({
+            items: corrected.items,
+            teams: data.teams.filter((team) => team.location_id === corrected.locationId && team.is_active !== false &&
+              (originalBatch.season_ids.length ? originalBatch.season_ids.includes(team.season_id) : data.seasons.some((season) => season.id === team.season_id && season.is_active))),
+            members: data.members,
+            players: data.players,
+            entries: data.entries,
+          }),
+          total_pence: corrected.totalPence,
+          status: "issued",
+        }).select("id,public_token,invoice_number,club_name,total_pence,status,issued_at").single();
+        if (insertedRes.error || !insertedRes.data) throw new Error(insertedRes.error?.message ?? "Could not create the corrected invoice.");
+        const cancelledRes = await adminClient.from("league_invoices").update({ status: "cancelled" })
+          .eq("id", source.id).eq("status", "issued").select("id").maybeSingle();
+        if (cancelledRes.error || !cancelledRes.data) {
+          await adminClient.from("league_invoices").delete().eq("id", insertedRes.data.id);
+          throw new Error("The original invoice could not be cancelled. The replacement was removed; please check the invoice statuses.");
+        }
+        await logServerAudit(adminClient, {
+          actorUserId: user.id,
+          actorEmail: user.email ?? null,
+          actorRole: "league_manager",
+          action: "league_invoice_reissued",
+          entityType: "league_invoice",
+          entityId: insertedRes.data.id,
+          summary: `${source.invoice_number} replaced by ${invoiceNumber} for ${corrected.clubName}.`,
+          meta: { source_invoice_id: source.id, source_invoice_number: source.invoice_number, old_total_pence: source.total_pence, new_total_pence: corrected.totalPence },
+        });
+        return NextResponse.json({ ok: true, invoice: insertedRes.data, cancelledInvoiceNumber: source.invoice_number }, { headers: noStore });
+      } catch (error) {
+        await adminClient.from("league_invoice_batches").delete().eq("id", batchRes.data.id);
+        throw error;
+      }
+    }
     const values = normalizedRequest(body);
     const data = await loadBillingData(adminClient);
     const preview = buildLeagueInvoicePreview({
