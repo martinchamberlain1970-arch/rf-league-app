@@ -2473,7 +2473,7 @@ export default function PlayerProfilePage() {
                       Add your best mobile number. Tick sharing if you want drawn opponents to use it to arrange matches. Your number is not shown on public fixture pages.
                     </p>
                     {!editPhoneNumber.trim() || !editPhoneConsent ? <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-950">
-                      Playing in a competition? Your number is {!editPhoneNumber.trim() ? "not saved" : "currently private"}. To let a drawn opponent arrange a tie directly, add a number and choose “Share for scheduling”. Sharing is optional; otherwise, arrange the tie through your captain or a league officer before the round deadline. A private number does not itself mean a forfeit.
+                      Playing in a competition? Your number is {!editPhoneNumber.trim() ? "not saved" : "currently private"}. To let a drawn opponent arrange a tie directly, add a number and choose “Share for scheduling”. Sharing is optional, but the published deadline still applies. If you keep your number private, arrange the tie through your captain or a league officer and keep a record of your attempts. The League Secretary will apply the competition rules on awarding frames if the tie remains unplayed; a private number alone does not decide the result.
                     </p> : null}
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       <input

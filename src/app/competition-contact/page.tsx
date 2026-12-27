@@ -73,7 +73,7 @@ export default function CompetitionContactRequestPage() {
       <section className="rounded-2xl border border-teal-200 bg-teal-50 p-4 text-sm text-teal-950">
         <p className="font-semibold">This is a request, not an instant change.</p>
         <p className="mt-1">Only the player named on the form should submit it. The Secretary will verify the request directly with you before approving it. Your existing number is never shown on this form.</p>
-        <p className="mt-1">Sharing is your choice. If you prefer not to share a number, do not use this form; please arrange your ties through your captain or a league officer before the round deadline. Keeping your number private does not itself mean a forfeit.</p>
+        <p className="mt-1">Sharing is your choice. If you prefer not to share a number, do not use this form; arrange your ties through your captain or a league officer and keep a record of your attempts. The published round deadline still applies. If a tie remains unplayed, the League Secretary will apply the competition rules on awarding frames after considering the circumstances. A private number alone does not decide the result.</p>
       </section>
       {done ? <section className="rounded-2xl border border-emerald-300 bg-white p-5">
         <p role="status" className="font-semibold text-emerald-900">{message}</p>
