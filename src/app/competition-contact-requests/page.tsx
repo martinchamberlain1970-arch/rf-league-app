@@ -95,8 +95,34 @@ function ReviewRequests() {
         subtitle="Check each no-login request directly with the player using an existing trusted contact route before approving a number."
         actions={<button type="button" onClick={() => void load()} className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">Refresh</button>} />
       {message ? <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{message}</p> : null}
-      <section className="rounded-2xl border border-teal-200 bg-white p-4 shadow-sm">
-        <h2 className="text-lg font-bold text-slate-950">WhatsApp contact update</h2>
+      <section className="rounded-2xl border border-amber-200 bg-white p-4 shadow-sm">
+        <h2 className="text-lg font-bold text-slate-950">Pending requests {requests ? `(${requests.length})` : ""}</h2>
+        <p className="mt-1 text-sm text-slate-700">Review these first. Before approving, confirm the request directly with the player using a contact route you already trust.</p>
+        {!requests ? <p className="mt-3 text-sm text-slate-700">Loading requests…</p>
+          : !requests.length ? <p className="mt-3 text-sm text-slate-700">No contact changes are awaiting review.</p>
+          : <div className="mt-3 space-y-3">{requests.map((row) => <section key={row.id} className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <h3 className="text-base font-bold text-slate-950">{row.playerName} · {row.teamName}</h3>
+            <p className="mt-1 text-xs text-slate-500">Submitted in the name of {row.requester_name} · {new Date(row.created_at).toLocaleString("en-GB")}</p>
+            <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+              <div className="rounded-xl bg-white p-3"><p className="font-semibold">Current private record</p><p className="mt-1">{row.currentPhone || "No number saved"}</p><p>Sharing: {row.currentSharing ? "Yes" : "No"}</p></div>
+              <div className="rounded-xl bg-teal-50 p-3 text-teal-950"><p className="font-semibold">Requested change</p><p className="mt-1">{row.phone_number}</p><p>Share with drawn opponents: {row.phone_share_consent ? "Yes" : "No"}</p></div>
+            </div>
+            <label className="mt-3 flex items-start gap-2 text-sm text-slate-800">
+              <input type="checkbox" checked={Boolean(verified[row.id])} onChange={(event) => setVerified((current) => ({ ...current, [row.id]: event.target.checked }))} className="mt-1" />
+              <span>I verified this request directly with the player using an existing trusted contact route.</span>
+            </label>
+            {!verified[row.id] ? <p className="mt-2 text-xs font-semibold text-amber-900">Tick the verification box above to enable approval.</p> : null}
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button type="button" disabled={busyId === row.id || !verified[row.id]}
+                onClick={() => void review(row.id, "approve")}
+                className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve and save</button>
+              <button type="button" disabled={busyId === row.id} onClick={() => void review(row.id, "reject")}
+                className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Reject request</button>
+            </div>
+          </section>)}</div>}
+      </section>
+      <details className="rounded-2xl border border-teal-200 bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer text-lg font-bold text-slate-950">WhatsApp contact update</summary>
         <p className="mt-1 text-sm text-slate-700">Refresh the coverage, then copy this update whenever you want to remind the group. Counts are current when generated; edit the wording before copying if you wish. Nothing is sent automatically.</p>
         <label className="mt-3 block text-sm font-semibold text-slate-900">Message to send
           <textarea value={whatsappDraft} onChange={(event) => setWhatsappDraft(event.target.value)}
@@ -109,9 +135,9 @@ function ReviewRequests() {
             className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Reset to current counts</button>
         </div>
         {copyMessage ? <p role="status" className="mt-2 text-sm text-teal-900">{copyMessage}</p> : null}
-      </section>
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-        <h2 className="text-lg font-bold text-slate-950">Player contact coverage</h2>
+      </details>
+      <details className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <summary className="cursor-pointer text-lg font-bold text-slate-950">Player contact coverage{coverage ? ` (${coverage.length})` : ""}</summary>
         <p className="mt-1 text-sm text-slate-700">Current league players, including entrants in published individual and paired knockout draws. A saved number is only available to drawn opponents when the player has agreed to share it. Numbers themselves are not shown here.</p>
         <p className="mt-2 text-sm text-slate-700"><Link href="/competition-contact" className="font-semibold text-teal-800 underline">Public contact update form</Link> · Share this link with players who do not use the app.</p>
         {!coverage ? <p className="mt-3 text-sm">Loading coverage…</p> : <>
@@ -128,28 +154,7 @@ function ReviewRequests() {
             </li>)}</ul> : <p className="mt-2 text-sm text-slate-600">None.</p>}
           </details>)}
         </>}
-      </section>
-      {!requests ? <p className="rounded-xl bg-white p-4 text-slate-700">Loading requests…</p>
-        : !requests.length ? <p className="rounded-xl bg-white p-4 text-slate-700">No contact changes are awaiting review.</p>
-        : <div className="space-y-3">{requests.map((row) => <section key={row.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="text-lg font-bold text-slate-950">{row.playerName} · {row.teamName}</h2>
-          <p className="mt-1 text-xs text-slate-500">Submitted in the name of {row.requester_name} · {new Date(row.created_at).toLocaleString("en-GB")}</p>
-          <div className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-            <div className="rounded-xl bg-slate-50 p-3"><p className="font-semibold">Current private record</p><p className="mt-1">{row.currentPhone || "No number saved"}</p><p>Sharing: {row.currentSharing ? "Yes" : "No"}</p></div>
-            <div className="rounded-xl bg-teal-50 p-3 text-teal-950"><p className="font-semibold">Requested change</p><p className="mt-1">{row.phone_number}</p><p>Share with drawn opponents: {row.phone_share_consent ? "Yes" : "No"}</p></div>
-          </div>
-          <label className="mt-3 flex items-start gap-2 text-sm text-slate-800">
-            <input type="checkbox" checked={Boolean(verified[row.id])} onChange={(event) => setVerified((current) => ({ ...current, [row.id]: event.target.checked }))} className="mt-1" />
-            <span>I verified this request directly with the player using an existing trusted contact route.</span>
-          </label>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={busyId === row.id || !verified[row.id]}
-              onClick={() => void review(row.id, "approve")}
-              className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve and save</button>
-            <button type="button" disabled={busyId === row.id} onClick={() => void review(row.id, "reject")}
-              className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Reject request</button>
-          </div>
-        </section>)}</div>}
+      </details>
     </div>
   </main>;
 }
