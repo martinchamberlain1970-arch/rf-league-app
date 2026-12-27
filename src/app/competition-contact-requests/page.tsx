@@ -37,7 +37,6 @@ function ReviewRequests() {
   const [coverage, setCoverage] = useState<CoverageRow[] | null>(null);
   const [whatsappDraft, setWhatsappDraft] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
-  const [notes, setNotes] = useState<Record<string, string>>({});
   const [verified, setVerified] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState("");
   const [message, setMessage] = useState("");
@@ -79,7 +78,7 @@ function ReviewRequests() {
       if (!access) throw new Error("Sign in to review contact requests.");
       const response = await fetch("/api/league/competition-contact-requests", {
         method: "POST", headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ id, action, note: notes[id] ?? "" }),
+        body: JSON.stringify({ id, action, verified: action === "approve" && Boolean(verified[id]) }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Review could not be saved.");
@@ -139,16 +138,12 @@ function ReviewRequests() {
             <div className="rounded-xl bg-slate-50 p-3"><p className="font-semibold">Current private record</p><p className="mt-1">{row.currentPhone || "No number saved"}</p><p>Sharing: {row.currentSharing ? "Yes" : "No"}</p></div>
             <div className="rounded-xl bg-teal-50 p-3 text-teal-950"><p className="font-semibold">Requested change</p><p className="mt-1">{row.phone_number}</p><p>Share with drawn opponents: {row.phone_share_consent ? "Yes" : "No"}</p></div>
           </div>
-          <label className="mt-3 block text-sm font-semibold">Verification note
-            <textarea value={notes[row.id] ?? ""} maxLength={500} onChange={(event) => setNotes((current) => ({ ...current, [row.id]: event.target.value }))}
-              placeholder="Who confirmed this request and how?" className="mt-1 min-h-20 w-full rounded-xl border border-slate-300 p-3 font-normal" />
-          </label>
-          <label className="mt-2 flex items-start gap-2 text-sm text-slate-800">
+          <label className="mt-3 flex items-start gap-2 text-sm text-slate-800">
             <input type="checkbox" checked={Boolean(verified[row.id])} onChange={(event) => setVerified((current) => ({ ...current, [row.id]: event.target.checked }))} className="mt-1" />
             <span>I verified this request directly with the player using an existing trusted contact route.</span>
           </label>
           <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" disabled={busyId === row.id || !verified[row.id] || (notes[row.id]?.trim().length ?? 0) < 8}
+            <button type="button" disabled={busyId === row.id || !verified[row.id]}
               onClick={() => void review(row.id, "approve")}
               className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Approve and save</button>
             <button type="button" disabled={busyId === row.id} onClick={() => void review(row.id, "reject")}

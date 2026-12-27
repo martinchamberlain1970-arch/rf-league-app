@@ -58,10 +58,9 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const id = String(body.id ?? "").trim();
   const action = String(body.action ?? "").trim();
-  const note = String(body.note ?? "").trim();
-  if (!uuid.test(id) || !["approve", "reject"].includes(action) || note.length > 500 ||
-    (action === "approve" && note.length < 8)) {
-    return reply({ error: "Select a request and explain how you verified it before approval." }, 400);
+  if (!uuid.test(id) || !["approve", "reject"].includes(action) ||
+    (action === "approve" && body.verified !== true)) {
+    return reply({ error: "Confirm that you verified the request directly with the player before approval." }, 400);
   }
   try {
     const actor = await authorised(request);
@@ -72,7 +71,7 @@ export async function POST(request: NextRequest) {
       p_request_id: id,
       p_approve: action === "approve",
       p_reviewer_id: reviewer.data?.id ?? null,
-      p_review_note: note || null,
+      p_review_note: action === "approve" ? "Officer confirmed direct verification with the player using a trusted contact route." : null,
     });
     if (reviewed.error) return reply({ error: reviewed.error.message }, 409);
     return reply({ ok: true });
