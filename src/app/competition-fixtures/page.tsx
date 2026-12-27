@@ -66,6 +66,7 @@ export default async function PublicCompetitionFixtures({ searchParams }: { sear
               {[...byRound].map(([round, matches]) => (
                 <section key={round} className="rounded-xl border border-slate-200 bg-white p-4">
                   <h3 className="text-lg font-bold">{round}</h3>
+                  <p className="mt-1 rounded-lg bg-teal-50 px-3 py-2 text-sm font-bold text-teal-950">{matches[0]?.schedule.find((line) => line.startsWith("Play and submit by ")) ?? matches[0]?.schedule[0] ?? "Round deadline to be confirmed"}</p>
                   <ol className="mt-2 divide-y divide-slate-200">
                     {matches.map((fixture) => {
                       const { id, home, away, schedule, score, winner, status, matchNumber } = fixture;

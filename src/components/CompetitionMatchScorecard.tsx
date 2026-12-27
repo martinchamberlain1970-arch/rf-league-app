@@ -98,6 +98,7 @@ export default function CompetitionMatchScorecard({
   const [match, setMatch] = useState<MatchRow | null>(null);
   const matchId = match?.id ?? requestedMatchId;
   const [competition, setCompetition] = useState<CompetitionRow | null>(null);
+  const [roundDeadline, setRoundDeadline] = useState("Round deadline to be confirmed");
   const [pointsTargets, setPointsTargets] = useState<{ matchId: string; home: number; away: number; homeHandicap: number; awayHandicap: number } | null>(null);
   const [fixedHandicap, setFixedHandicap] = useState<{ matchId: string; data: MatchHandicap } | null>(null);
   const [players, setPlayers] = useState<PlayerRow[]>([]);
@@ -135,6 +136,7 @@ export default function CompetitionMatchScorecard({
         const slots = isHodgeCup(competitionRow.name) ? 6 : Math.max(1, matchRow.best_of || 1);
         setMatch(matchRow);
         setCompetition(competitionRow);
+        setRoundDeadline(data.roundDeadline ?? "Round deadline to be confirmed");
         setPlayers(data.players ?? []);
         setScorecardSides(data.sides ?? null);
         const draft = openCompetitionDraft(matchRow, slots, "public", data.sides);
@@ -187,11 +189,12 @@ export default function CompetitionMatchScorecard({
         if (cRes.data) {
           setCompetition(cRes.data as CompetitionRow);
           if (isHodgeCup(cRes.data.name)) slots = 6;
+          const response = await fetch(`/api/public/competition-scorecard?matchId=${encodeURIComponent(requestedMatchId)}`, { cache: "no-store" })
+            .catch(() => null);
+          const data = response?.ok ? await response.json().catch(() => null) : null;
+          if (!active) return;
+          if (data?.roundDeadline) setRoundDeadline(data.roundDeadline);
           if (isHodgeCup(cRes.data.name) || isAlberyCompetitionName(cRes.data.name) || usesHamiltonEloTargets(cRes.data.name)) {
-            const response = await fetch(`/api/public/competition-scorecard?matchId=${encodeURIComponent(requestedMatchId)}`, { cache: "no-store" })
-              .catch(() => null);
-            const data = response?.ok ? await response.json().catch(() => null) : null;
-            if (!active) return;
             if (data?.pointsTargets) setPointsTargets({ matchId: matchRow.id, ...data.pointsTargets });
             sides = data?.sides ?? undefined;
             setScorecardSides(sides ?? null);
@@ -515,6 +518,7 @@ export default function CompetitionMatchScorecard({
             <p className="text-sm text-slate-600">
               Round {match?.round_no ?? 1} · Match {match?.match_no ?? 1}
             </p>
+            <p className="mt-2 rounded-lg border border-teal-200 bg-teal-50 px-3 py-2 text-sm font-bold text-teal-950">{roundDeadline}</p>
             <p className="mt-2 text-sm text-slate-700">{homeLabel} vs {awayLabel}</p>
             {usesFixedHandicap ? <div className="mt-3 rounded-xl border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950">
               <p className="font-semibold">Fixed competition handicaps</p>

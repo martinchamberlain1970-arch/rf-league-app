@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import RequireAuth from "@/components/RequireAuth";
 import ScreenHeader from "@/components/ScreenHeader";
 import { supabase } from "@/lib/supabase";
@@ -16,6 +17,7 @@ type RequestRow = {
   currentPhone: string | null;
   currentSharing: boolean;
 };
+type CoverageRow = { id: string; name: string; teams: string[]; competitions: string[]; hasNumber: boolean; sharedWithOpponents: boolean; pendingRequest: boolean };
 
 export default function CompetitionContactRequestsPage() {
   return <RequireAuth><ReviewRequests /></RequireAuth>;
@@ -23,6 +25,7 @@ export default function CompetitionContactRequestsPage() {
 
 function ReviewRequests() {
   const [requests, setRequests] = useState<RequestRow[] | null>(null);
+  const [coverage, setCoverage] = useState<CoverageRow[] | null>(null);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [verified, setVerified] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState("");
@@ -34,12 +37,13 @@ function ReviewRequests() {
     try {
       const access = await token();
       if (!access) throw new Error("Sign in to review contact requests.");
-      const response = await fetch("/api/league/competition-contact-requests", {
-        headers: { Authorization: `Bearer ${access}` }, cache: "no-store",
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "Requests could not be loaded.");
-      setRequests(data.requests ?? []);
+      const responses = await Promise.all(["competition-contact-requests", "competition-contact-coverage"].map((name) =>
+        fetch(`/api/league/${name}`, { headers: { Authorization: `Bearer ${access}` }, cache: "no-store" })));
+      const [requestsData, coverageData] = await Promise.all(responses.map((response) => response.json()));
+      if (!responses[0].ok) throw new Error(requestsData.error ?? "Requests could not be loaded.");
+      if (!responses[1].ok) throw new Error(coverageData.error ?? "Contact coverage could not be loaded.");
+      setRequests(requestsData.requests ?? []);
+      setCoverage(coverageData.players ?? []);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Requests could not be loaded.");
     }
@@ -58,8 +62,8 @@ function ReviewRequests() {
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Review could not be saved.");
+      await load();
       setMessage(action === "approve" ? "Contact number approved and saved." : "Contact request rejected.");
-      setRequests((current) => current?.filter((row) => row.id !== id) ?? null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Review could not be saved.");
     } finally { setBusyId(""); }
@@ -71,6 +75,25 @@ function ReviewRequests() {
         subtitle="Check each no-login request directly with the player using an existing trusted contact route before approving a number."
         actions={<button type="button" onClick={() => void load()} className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">Refresh</button>} />
       {message ? <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{message}</p> : null}
+      <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h2 className="text-lg font-bold text-slate-950">Player contact coverage</h2>
+        <p className="mt-1 text-sm text-slate-700">Current league players, including entrants in published individual and paired knockout draws. A saved number is only available to drawn opponents when the player has agreed to share it. Numbers themselves are not shown here.</p>
+        <p className="mt-2 text-sm text-slate-700"><Link href="/competition-contact" className="font-semibold text-teal-800 underline">Public contact update form</Link> · Share this link with players who do not use the app.</p>
+        {!coverage ? <p className="mt-3 text-sm">Loading coverage…</p> : <>
+          <p className="mt-3 text-sm font-semibold text-slate-900">{coverage.length} players · {coverage.filter((row) => row.competitions.length).length} in published individual/paired draws · {coverage.filter((row) => row.sharedWithOpponents).length} shared · {coverage.filter((row) => row.hasNumber && !row.sharedWithOpponents).length} saved privately · {coverage.filter((row) => !row.hasNumber).length} without a number</p>
+          {([
+            ["No number saved", coverage.filter((row) => !row.hasNumber)],
+            ["Number saved, not shared with opponents", coverage.filter((row) => row.hasNumber && !row.sharedWithOpponents)],
+            ["Number shared with drawn opponents", coverage.filter((row) => row.sharedWithOpponents)],
+          ] as [string, CoverageRow[]][]).map(([heading, rows]) => <details key={heading} className="mt-3 rounded-xl border border-slate-200 p-3">
+            <summary className="cursor-pointer font-semibold">{heading} ({rows.length})</summary>
+            {rows.length ? <ul className="mt-2 divide-y divide-slate-100 text-sm">{rows.map((row) => <li key={row.id} className="py-2">
+              <span className="font-semibold">{row.name}</span>{row.competitions.length ? <span className="ml-2 font-semibold text-teal-800">Knockout entrant</span> : null}{row.pendingRequest ? <span className="ml-2 text-amber-700">Request awaiting verification</span> : null}
+              <span className="block text-slate-600">{[...row.teams, ...row.competitions].join(" · ")}</span>
+            </li>)}</ul> : <p className="mt-2 text-sm text-slate-600">None.</p>}
+          </details>)}
+        </>}
+      </section>
       {!requests ? <p className="rounded-xl bg-white p-4 text-slate-700">Loading requests…</p>
         : !requests.length ? <p className="rounded-xl bg-white p-4 text-slate-700">No contact changes are awaiting review.</p>
         : <div className="space-y-3">{requests.map((row) => <section key={row.id} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">

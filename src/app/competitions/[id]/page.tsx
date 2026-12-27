@@ -1090,6 +1090,7 @@ export default function CompetitionPage() {
                           <p className="text-sm font-semibold text-teal-900">
                             {round.title} · {specialCompetitionScoring(competition.name, round.roundNo >= totalBracketRounds - 1 ? "late" : "early") ?? `Best of ${round.bestOf} frames`}
                           </p>
+                          <p className="mt-1 text-sm font-bold text-teal-950">{scheduleForRound(round.roundNo)}</p>
                         </div>
                         {round.rows.map((m) => (
                           <article key={`${round.roundNo}-${m.matchNo}-${m.id ?? "placeholder"}`} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -1121,9 +1122,10 @@ export default function CompetitionPage() {
                     <div className="flex min-w-max gap-6 py-2">
                       {bracketRounds.map((round, roundIndex) => (
                         <div key={roundIndex} className="w-72 shrink-0">
-                          <h3 className="mb-2 h-5 text-sm font-medium text-slate-600">
+                          <h3 className="mb-1 text-sm font-medium text-slate-600">
                             {getRoundLabel(roundIndex + 1, totalBracketRounds)}
                           </h3>
+                          <p className="mb-2 text-xs font-bold text-teal-900">{scheduleForRound(roundIndex + 1)}</p>
                           <div
                             className="relative"
                             style={{ height: `${Math.max(1, bracketRounds[0]?.length ?? 1) * BRACKET_STEP}px` }}

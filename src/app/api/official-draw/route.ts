@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { entryRoster, knockoutBestOf, knockoutMatchFields, knockoutOpeningRound, knockoutSize } from "@/lib/knockout-draw";
-import { usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
+import { competitionDeadlineLabel, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { playerWithHandicap } from "@/lib/knockout-fixtures";
 import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { drawSnapshot, officialReplayBucket, privatePracticeMediaBucket } from "@/lib/lee-ford-practice";
@@ -64,6 +64,16 @@ async function snapshot(client: Service, id: string, name: string, draw: Broadca
   const pool = draw?.roster.map(({ label }) => label) ?? [];
   const result = drawSnapshot({ id, reveals: draw?.reveals ?? [] }, Date.now(), videoUrl, pool);
   const roundSchedule = officialDrawRoundSchedule(name, draw ? knockoutSize(draw.roster.length).rounds : undefined);
+  if (draw?.published_at && roundSchedule?.length) {
+    const saved = await client.from("competition_round_deadlines").select("round_no,deadline_at").eq("competition_id", id);
+    if (saved.error) throw saved.error;
+    for (const { round_no, deadline_at } of saved.data) {
+      const round = roundSchedule[round_no - 1];
+      if (!round) continue;
+      round.dateTime = deadline_at;
+      round.label = `Play and submit by ${competitionDeadlineLabel(deadline_at)}`;
+    }
+  }
   let fixedLabels: { fixedHandicaps: Record<string, number>; ladderEntrants: string[]; hamiltonHandicaps?: Record<string, number> } | undefined;
   const hamilton = usesHamiltonEloTargets(name);
   if (draw?.published_at && (usesFixedCompetitionHandicaps(name) || hamilton)) {

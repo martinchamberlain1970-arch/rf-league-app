@@ -664,9 +664,9 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
           ) : null}
           <button type="button" onClick={() => void togglePresentation()}>{presentation ? "Exit full screen" : "Full screen"}</button>
         </div>
-        {broadcast?.roundSchedule?.length && !broadcast.started && !presentation ? (
-          <details className={styles.proposedSchedule}>
-            <summary>Proposed round dates</summary>
+        {broadcast?.roundSchedule?.length && !presentation ? (
+          <div className={styles.proposedSchedule}>
+            <strong>{broadcast.published ? "Round deadlines" : "Proposed round dates"}</strong>
             <ul>
               {broadcast.roundSchedule.map(({ name, label, dateTime, matchNight }, index) => (
                 <li key={index}>
@@ -675,7 +675,7 @@ export default function LeeFordBroadcast({ host = false, sessionId, competitionI
                 </li>
               ))}
             </ul>
-          </details>
+          </div>
         ) : null}
         {privateRehearsal && !broadcast ? (
           <aside className={styles.host} aria-label={privateWatch ? "Private viewing access" : "Private rehearsal controls"}>

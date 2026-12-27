@@ -2,8 +2,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { hasScorecardOpponents, privateScorecardHeaders, scorecardMatchFields, scorecardPlayerIds } from "@/lib/competition-scorecard-links";
 
-import { usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
+import { competitionDeadlineLabel, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { playerWithHandicap } from "@/lib/knockout-fixtures";
+import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
 import { isMickWhiteCompetitionName, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 
 const reply = (body: object, status = 200) => NextResponse.json(body, { headers: privateScorecardHeaders, status });
@@ -62,13 +63,18 @@ export async function GET(request: NextRequest) {
     const ids = [...new Set(ready.flatMap(scorecardPlayerIds))];
     if (!ids.length) return reply({ fixtures: [] });
 
-    const [players, fixed] = await Promise.all([
+    const [players, fixed, deadlines, lastRound] = await Promise.all([
       client.from("players").select("id,display_name,full_name").in("id", ids),
       (usesFixedCompetitionHandicaps(selected.data.name) || usesHamiltonEloTargets(selected.data.name))
         ? client.from("competition_fixed_handicaps").select("player_id,handicap").eq("competition_id", competitionId).in("player_id", ids)
         : { data: [] },
+      client.from("competition_round_deadlines").select("round_no,deadline_at").eq("competition_id", competitionId),
+      client.from("matches").select("round_no").eq("competition_id", competitionId)
+        .eq("is_archived", false).order("round_no", { ascending: false }).limit(1).maybeSingle(),
     ]);
-    if (players.error) throw players.error;
+    if (players.error || deadlines.error || lastRound.error) throw players.error ?? deadlines.error ?? lastRound.error;
+    const deadlineByRound = new Map(deadlines.data.map((row) => [row.round_no, row.deadline_at]));
+    const planned = officialDrawRoundSchedule(selected.data.name, lastRound.data?.round_no ?? 1);
     const points = new Map((fixed.data ?? []).map(({ player_id, handicap }) => [player_id, handicap]));
     const names = new Map(players.data.map((player) =>
       [player.id, playerWithHandicap(player.full_name?.trim() || player.display_name, points.get(player.id))]));
@@ -76,7 +82,7 @@ export async function GET(request: NextRequest) {
     return reply({
       fixtures: ready.map((match) => ({
         id: match.id,
-        name: `Round ${match.round_no ?? 1} · ${label(match.team1_player1_id ? [match.team1_player1_id, match.team1_player2_id] : [match.player1_id])} vs ${label(match.team2_player1_id ? [match.team2_player1_id, match.team2_player2_id] : [match.player2_id])}`,
+        name: `Round ${match.round_no ?? 1} · ${label(match.team1_player1_id ? [match.team1_player1_id, match.team1_player2_id] : [match.player1_id])} vs ${label(match.team2_player1_id ? [match.team2_player1_id, match.team2_player2_id] : [match.player2_id])} · ${deadlineByRound.has(match.round_no ?? 1) ? `Play by ${competitionDeadlineLabel(deadlineByRound.get(match.round_no ?? 1)!)}` : planned?.[(match.round_no ?? 1) - 1]?.label ?? "Deadline to be confirmed"}`,
       })),
     });
   } catch {

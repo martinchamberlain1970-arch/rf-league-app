@@ -55,6 +55,7 @@ export default function MyCompetitionFixtures({ userId }: { userId: string }) {
                   <span className="min-w-0">
                     <span className="block font-semibold text-slate-950">{competitionName}</span>
                     <span className="mt-0.5 block truncate text-sm text-slate-600">{status === "Bye" ? "Bye this round" : `${home} vs ${away}`}</span>
+                    <span className="mt-0.5 block text-xs font-semibold text-teal-900">{round} · {schedule.find((line) => line.startsWith("Play and submit by ")) ?? schedule[0] ?? "Deadline to be confirmed"}</span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-xs font-semibold text-teal-800">
                     <span className="max-w-24 text-right sm:max-w-none">{status}</span>
