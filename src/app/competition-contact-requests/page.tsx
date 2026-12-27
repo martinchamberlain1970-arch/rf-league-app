@@ -19,6 +19,15 @@ type RequestRow = {
 };
 type CoverageRow = { id: string; name: string; teams: string[]; competitions: string[]; hasNumber: boolean; sharedWithOpponents: boolean; pendingRequest: boolean };
 
+function whatsappUpdate(rows: CoverageRow[]) {
+  const entrants = rows.filter((row) => row.competitions.length);
+  const ready = entrants.filter((row) => row.sharedWithOpponents).length;
+  const privateCount = entrants.filter((row) => row.hasNumber && !row.sharedWithOpponents).length;
+  const missing = entrants.filter((row) => !row.hasNumber && !row.pendingRequest).length;
+  const pending = entrants.filter((row) => row.pendingRequest).length;
+  return `Hi all — a quick Rack & Frame knockout contact update. ${ready} of ${entrants.length} players in published individual/paired draws currently have a number available to drawn opponents. ${missing} still need to add one${privateCount ? `, and ${privateCount} have a number saved privately but have not agreed to share it` : ""}${pending ? `. ${pending} request${pending === 1 ? " is" : "s are"} awaiting verification` : ""}.\n\nIf you're playing in a knockout competition, please check your contact settings so your opponent can arrange the tie with you. In the app: My player profile → Profile Settings → Contact Preferences. If you don't use the app, submit your own number here:\nhttps://rf-league-app.vercel.app/competition-contact\n\nNumbers are only shown to drawn opponents (or opposing captains for team ties) after you agree to share them — not on public fixture pages. You can check your round's play-by deadline here:\nhttps://rf-league-app.vercel.app/competition-fixtures\n\nThanks!`;
+}
+
 export default function CompetitionContactRequestsPage() {
   return <RequireAuth><ReviewRequests /></RequireAuth>;
 }
@@ -26,6 +35,8 @@ export default function CompetitionContactRequestsPage() {
 function ReviewRequests() {
   const [requests, setRequests] = useState<RequestRow[] | null>(null);
   const [coverage, setCoverage] = useState<CoverageRow[] | null>(null);
+  const [whatsappDraft, setWhatsappDraft] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [verified, setVerified] = useState<Record<string, boolean>>({});
   const [busyId, setBusyId] = useState("");
@@ -44,10 +55,20 @@ function ReviewRequests() {
       if (!responses[1].ok) throw new Error(coverageData.error ?? "Contact coverage could not be loaded.");
       setRequests(requestsData.requests ?? []);
       setCoverage(coverageData.players ?? []);
+      setWhatsappDraft(whatsappUpdate(coverageData.players ?? []));
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Requests could not be loaded.");
     }
   }, []);
+
+  async function copyWhatsappUpdate() {
+    try {
+      await navigator.clipboard.writeText(whatsappDraft);
+      setCopyMessage("Copied. Paste it into your WhatsApp group when you are ready.");
+    } catch {
+      setCopyMessage("Automatic copying is unavailable here. Select the message below and copy it manually.");
+    }
+  }
 
   useEffect(() => { void load(); }, [load]);
 
@@ -75,6 +96,21 @@ function ReviewRequests() {
         subtitle="Check each no-login request directly with the player using an existing trusted contact route before approving a number."
         actions={<button type="button" onClick={() => void load()} className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold">Refresh</button>} />
       {message ? <p role="status" className="rounded-xl bg-white p-3 text-sm text-slate-800">{message}</p> : null}
+      <section className="rounded-2xl border border-teal-200 bg-white p-4 shadow-sm">
+        <h2 className="text-lg font-bold text-slate-950">WhatsApp contact update</h2>
+        <p className="mt-1 text-sm text-slate-700">Refresh the coverage, then copy this update whenever you want to remind the group. Counts are current when generated; edit the wording before copying if you wish. Nothing is sent automatically.</p>
+        <label className="mt-3 block text-sm font-semibold text-slate-900">Message to send
+          <textarea value={whatsappDraft} onChange={(event) => setWhatsappDraft(event.target.value)}
+            rows={14} className="mt-1 w-full rounded-xl border border-slate-300 p-3 font-normal leading-6" />
+        </label>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <button type="button" disabled={!coverage || !whatsappDraft.trim()} onClick={() => void copyWhatsappUpdate()}
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Copy WhatsApp update</button>
+          <button type="button" disabled={!coverage} onClick={() => { setWhatsappDraft(whatsappUpdate(coverage ?? [])); setCopyMessage(""); }}
+            className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold disabled:opacity-50">Reset to current counts</button>
+        </div>
+        {copyMessage ? <p role="status" className="mt-2 text-sm text-teal-900">{copyMessage}</p> : null}
+      </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <h2 className="text-lg font-bold text-slate-950">Player contact coverage</h2>
         <p className="mt-1 text-sm text-slate-700">Current league players, including entrants in published individual and paired knockout draws. A saved number is only available to drawn opponents when the player has agreed to share it. Numbers themselves are not shown here.</p>
