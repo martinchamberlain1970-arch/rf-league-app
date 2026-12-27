@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 
 export default function MyCompetitionFixtures({ userId }: { userId: string }) {
   const [result, setResult] = useState<{ linked: boolean; playerId?: string; fixtures: KnockoutFixtureLabel[] } | null>(null);
+  const [contactStatus, setContactStatus] = useState<{ hasNumber: boolean; shared: boolean } | null>(null);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -23,6 +24,21 @@ export default function MyCompetitionFixtures({ userId }: { userId: string }) {
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
         if (!controller.signal.aborted) setResult(body);
+        if (body.linked && body.playerId) {
+          try {
+            const contactResponse = await fetch(`/api/player/contact/${body.playerId}`, {
+              headers: { Authorization: `Bearer ${data.session.access_token}` }, cache: "no-store", signal: controller.signal,
+            });
+            if (contactResponse.ok) {
+              const contact = await contactResponse.json();
+              if (!controller.signal.aborted) setContactStatus({
+                hasNumber: Boolean(contact.phoneNumber), shared: Boolean(contact.phoneNumber && contact.phoneShareConsent),
+              });
+            }
+          } catch {
+            // Contact settings must not prevent the fixtures from loading.
+          }
+        }
       } catch {
         if (!controller.signal.aborted) setMessage("Your fixtures could not be loaded. Open the public fixtures list or refresh to try again.");
       }
@@ -44,7 +60,10 @@ export default function MyCompetitionFixtures({ userId }: { userId: string }) {
         : !result ? <p className="mt-2 text-sm text-slate-700" role="status">Loading your fixtures…</p>
         : !result.linked ? <p className="mt-2 text-sm text-slate-700">Link your player profile to see your fixtures here.</p>
         : !result.fixtures.length ? <p className="mt-2 text-sm text-slate-700">You have no upcoming published competition fixtures.</p>
-        : <><p className="mt-2 text-xs text-slate-600">Tap a competition to see its contacts, handicap and scorecard.</p>
+        : <>{contactStatus && !contactStatus.shared ? <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950" role="status">
+          <p className="font-semibold">Your number is {contactStatus.hasNumber ? "saved privately" : "not saved"} for competition scheduling.</p>
+          <p className="mt-1">If you want drawn opponents to contact you directly, <Link href={`/players/${result.playerId}?view=settings`} className="font-semibold underline">update your contact preferences</Link> and choose “Share for scheduling”. You can keep your number private, but please arrange your ties promptly through your captain or a league officer instead. If a tie is not played by its deadline, the league may review the circumstances under its competition rules; keeping your number private does not itself forfeit a match.</p>
+        </div> : null}<p className="mt-2 text-xs text-slate-600">Tap a competition to see its contacts, handicap and scorecard.</p>
         <ul className="mt-3 space-y-2">
           {result.fixtures.map((fixture) => {
             const { id, competitionName, competitionId, home, away, round, schedule, status, scorecardPath } = fixture;
