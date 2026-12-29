@@ -507,7 +507,7 @@ export default function CompetitionMatchScorecard({
             <header className="rounded-2xl bg-slate-900 p-5 text-white">
               <p className="text-sm font-semibold text-teal-200">Rack &amp; Frame</p>
               <h1 className="text-2xl font-bold">Competition scorecard</h1>
-              <p className="mt-1 text-sm text-slate-200">The winner, or one player from the winning side, submits the result for league officer approval.</p>
+              <p className="mt-1 text-sm text-slate-200">Either player in the match can submit the result for league officer approval.</p>
             </header>
           ) : <ScreenHeader title="Match Result Entry" eyebrow="Competition Match" subtitle="Submit the result for league-officer approval." />}
           {match && canSubmit && !isLocked && latestSubmission?.status !== "pending" ? <ScorecardDraftNotice status={draftStatus} /> : null}

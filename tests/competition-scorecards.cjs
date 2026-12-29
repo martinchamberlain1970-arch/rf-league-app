@@ -19,7 +19,9 @@ function load(path, dependencies = {}) {
 
 const hodge = load("src/lib/hodge-score.ts");
 const fixedRules = load("src/lib/fixed-competition-handicaps.ts");
-function scorecard(name, { bestOf = 5, round = 1, status = "pending", linkAvailable = true, queueStatus } = {}) {
+const publicRules = load("src/lib/public-competition-entry.ts");
+const hamiltonRules = load("src/lib/hamilton-handicap.ts", { "@/lib/public-competition-entry": publicRules });
+function scorecard(name, { bestOf = 5, round = 1, status = "pending", linkAvailable = true, queueStatus, linkedPlayerId = "home" } = {}) {
   const submissions = [];
   let linkUsed = false;
   const match = { id: "match", competition_id: "cup", player1_id: "home", player2_id: "away", best_of: bestOf, round_no: round, status };
@@ -38,7 +40,7 @@ function scorecard(name, { bestOf = 5, round = 1, status = "pending", linkAvaila
         eq: () => query,
         maybeSingle: async () => ({
           data: table === "matches" ? match :
-            table === "competitions" ? { id: "cup", name, best_of: 3, competition_format: "knockout" } : { role: "user", linked_player_id: "home" },
+            table === "competitions" ? { id: "cup", name, best_of: 3, competition_format: "knockout" } : { role: "user", linked_player_id: linkedPlayerId },
         }),
         in: async () => ({ data: [{ id: "home", snooker_handicap: -20 }, { id: "away", snooker_handicap: 20 }] }),
         limit: async () => ({ data: [] }),
@@ -55,6 +57,9 @@ function scorecard(name, { bestOf = 5, round = 1, status = "pending", linkAvaila
       },
     },
     "@/lib/hodge-score": hodge,
+    "@/lib/public-competition-entry": publicRules,
+    "@/lib/hamilton-handicap": hamiltonRules,
+    "@/lib/hamilton-handicap-server": { hamiltonTargetsForMatch: async () => null },
     "@/lib/competition-scorecard-links": {
       scorecardTokenHash: (token) => token,
       scorecardSides: async (client, row) => ({ home: [row.player1_id], away: [row.player2_id] }),
@@ -104,7 +109,7 @@ test("Hodge counts six frames and three aggregate points, including a respotted 
 });
 
 test("Hamilton uses the full bracket to choose round targets and can accept the lower raw score as winner", async () => {
-  const name = "Hamilton Cup (Singles Billiards) - 2026/2027";
+  const name = "Hamilton Cup (Singles Billiards)";
   const opening = scorecard(name);
   assert.equal((await opening.post({ homeScore: 180, awayScore: 200 })).status, 200);
   const semi = scorecard(name, { round: 2 });
@@ -223,7 +228,8 @@ test("the public picker lists only scoreable fixtures in the selected competitio
         select: () => query,
         eq: (field, value) => { calls.push([table, field, value]); return query; },
         order: () => query,
-        maybeSingle: async () => ({ data: { id: competitionId, name: selectedName } }),
+        limit: () => query,
+        maybeSingle: async () => ({ data: { id: competitionId, name: selectedName, round_no: 1 } }),
         in: () => query,
         lte: (field) => { calls.push([table, field, "lte"]); return query; },
         then: (resolve) => resolve({ data: {
@@ -239,6 +245,7 @@ test("the public picker lists only scoreable fixtures in the selected competitio
             { id: "one", full_name: "Alex Example", email: "private" },
             { id: "two", full_name: "Sam Example", email: "private" },
           ],
+          competition_round_deadlines: [],
         }[table] }),
       };
       return query;
@@ -249,13 +256,17 @@ test("the public picker lists only scoreable fixtures in the selected competitio
     "next/server": { NextResponse: Response },
     "@supabase/supabase-js": { createClient: () => service },
     "@/lib/competition-scorecard-links": load("src/lib/competition-scorecard-links.ts", { "node:crypto": require("node:crypto") }),
+    "@/lib/fixed-competition-handicaps": fixedRules,
+    "@/lib/knockout-fixtures": { playerWithHandicap: (name) => name },
+    "@/lib/official-draw-schedule": { officialDrawRoundSchedule: () => null },
   });
   const get = (query = "") => GET({ nextUrl: new URL("https://test/choices" + query) });
   assert.equal((await get("?competitionId=invalid")).status, 400);
   assert.deepEqual((await (await get()).json()).competitions, [{ id: competitionId, name: "Hamilton Cup" }]);
-  assert.deepEqual((await (await get("?competitionId=" + competitionId)).json()).fixtures, [
-    { id: "confirmed", name: "Round 1 · Alex Example vs Sam Example" },
-  ]);
+  const selectedFixtures = await (await get("?competitionId=" + competitionId)).json();
+  assert.deepEqual(selectedFixtures.fixtures, [
+    { id: "confirmed", name: "Round 1 · Alex Example vs Sam Example · Deadline to be confirmed" },
+  ], JSON.stringify(selectedFixtures));
   assert.ok(calls.some(([table, field, value]) => table === "matches" && field === "competition_id" && value === competitionId));
   selectedName = "Mick White Memorial Cup - 2026/2027";
   assert.deepEqual((await (await get("?competitionId=" + competitionId)).json()).fixtures, [
@@ -266,19 +277,31 @@ test("the public picker lists only scoreable fixtures in the selected competitio
 });
 
 
-test("public scorecards require the declared winner and queue once without an account or code", async () => {
+test("either named player can submit a public scorecard, but not an unrelated player", async () => {
   const result = { frameResults: [homeFrame], declaredWinnerPlayerId: "home" };
   const cup = scorecard("Gary Webb (Singles Scratch)", { bestOf: 1 });
-  assert.equal((await cup.post({ ...result, declaredWinnerPlayerId: "away" }, "")).status, 403);
   assert.equal((await cup.post({ ...result, declaredWinnerPlayerId: "stranger" }, "")).status, 403);
-  assert.equal((await cup.post({ ...result, frameResults: [awayFrame] })).status, 403);
-  assert.equal((await cup.post({ ...result, winnerSide: "away" }, "")).status, 200);
+  assert.equal((await cup.post({ ...result, declaredWinnerPlayerId: "away", winnerSide: "away" }, "")).status, 200);
   assert.equal(cup.submissions[0].payload.winnerSide, "home");
   assert.equal(cup.submissions[0].payload.source, "public_winner_scorecard");
-  assert.equal(cup.submissions[0].payload.declaredWinnerPlayerId, "home");
+  assert.equal(cup.submissions[0].payload.declaredWinnerPlayerId, "away");
   assert.equal(cup.submissions[0].submitted_by_user_id, null);
   assert.equal((await cup.post(result, "")).status, 409);
   assert.equal(cup.submissions.length, 1);
+});
+
+test("either signed-in participant can submit Gary Webb and Lee Ford ties, independent of home and winning side", async () => {
+  for (const name of ["Gary Webb (Singles Scratch)", "Lee Ford (Singles Handicap)"]) {
+    for (const linkedPlayerId of ["home", "away"]) {
+      const cup = scorecard(name, { bestOf: 3, linkedPlayerId });
+      const result = { frameResults: [homeFrame, homeFrame] };
+      assert.equal((await cup.post(result)).status, 200, `${name}: ${linkedPlayerId}`);
+      assert.equal(cup.submissions[0].payload.winnerSide, "home");
+      assert.equal(cup.submissions[0].status, "pending");
+    }
+    const outsider = scorecard(name, { bestOf: 3, linkedPlayerId: "stranger" });
+    assert.equal((await outsider.post({ frameResults: [homeFrame, homeFrame] })).status, 403);
+  }
 });
 
 test("Hodge can finish before six frames when the winner has five points", () => {

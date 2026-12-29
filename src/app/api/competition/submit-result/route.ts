@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
   const body = (await req.json().catch(() => ({}))) as SubmitPayload;
   const guest = !userId;
   const declaredWinner = typeof body?.declaredWinnerPlayerId === "string" ? body.declaredWinnerPlayerId : "";
-  if (guest && !declaredWinner) return NextResponse.json({ error: "Select your name. Only the winner or a player on the winning side should submit." }, { status: 400 });
+  if (guest && !declaredWinner) return NextResponse.json({ error: "Select your name. Either match participant can submit the result for officer approval." }, { status: 400 });
   const matchId = String(body?.matchId ?? "").trim();
   const invalidLink = () => NextResponse.json({ error: "This scorecard link has expired, been used or been replaced. Contact a league officer for a new link." }, { status: 410 });
   if (tokenHash) {
@@ -276,8 +276,8 @@ export async function POST(req: NextRequest) {
   }
 
   const submitter = guest ? declaredWinner : linkedSubmitter;
-  if (!isOfficer && (!submitter || !sides[body.winnerSide].includes(submitter))) {
-    return NextResponse.json({ error: "Only the winner or a player on the winning side should submit this result." }, { status: 403 });
+  if (!isOfficer && (!submitter || !participants.has(submitter))) {
+    return NextResponse.json({ error: "Only match participants can submit this result." }, { status: 403 });
   }
 
   for (const br of breakEntries) {
@@ -329,7 +329,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "The result could not be saved. Try again." }, { status: 500 });
   }
   if (queued.data === "invalid_link") return invalidLink();
-  if (queued.data === "winner_required") return NextResponse.json({ error: "Only the winning side can submit this result." }, { status: 403 });
+  if (queued.data === "winner_required") return NextResponse.json({ error: "Only match participants can submit this result." }, { status: 403 });
   if (queued.data === "pending") return NextResponse.json({ error: "A result submission is already pending review for this match." }, { status: 409 });
   if (queued.data !== "queued") return NextResponse.json({ error: "This match is locked for scoring." }, { status: 409 });
 

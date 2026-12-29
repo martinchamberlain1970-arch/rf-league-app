@@ -1063,7 +1063,7 @@ export default function CompetitionPage() {
                   </section>
                 ) : null}
                 {!isSuperManager ? (
-                  <p className="text-xs text-slate-600">One player from the winning side submits each result for officer approval. <Link className="font-semibold underline" href="/competition-scorecard">Share the public results form</Link></p>
+                  <p className="text-xs text-slate-600">Either match participant can submit the result for officer approval. <Link className="font-semibold underline" href="/competition-scorecard">Share the public results form</Link></p>
                 ) : null}
                 <div className="inline-flex rounded-lg border border-slate-300 bg-white p-1">
                   <button
