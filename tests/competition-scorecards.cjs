@@ -221,6 +221,7 @@ test("the public picker lists only scoreable fixtures in the selected competitio
   const competitionId = "33333333-3333-4333-8333-333333333333";
   const calls = [];
   let selectedName = "Hamilton Cup";
+  let planned = null;
   const cupFixture = { id: "cup-fixture", fixture_date: "2027-02-04", home_team_id: "home", away_team_id: "away" };
   const service = {
     from(table) {
@@ -258,7 +259,7 @@ test("the public picker lists only scoreable fixtures in the selected competitio
     "@/lib/competition-scorecard-links": load("src/lib/competition-scorecard-links.ts", { "node:crypto": require("node:crypto") }),
     "@/lib/fixed-competition-handicaps": fixedRules,
     "@/lib/knockout-fixtures": { playerWithHandicap: (name) => name },
-    "@/lib/official-draw-schedule": { officialDrawRoundSchedule: () => null },
+    "@/lib/official-draw-schedule-server": { publishedCompetitionRoundSchedule: async () => planned },
   });
   const get = (query = "") => GET({ nextUrl: new URL("https://test/choices" + query) });
   assert.equal((await get("?competitionId=invalid")).status, 400);
@@ -268,6 +269,11 @@ test("the public picker lists only scoreable fixtures in the selected competitio
     { id: "confirmed", name: "Round 1 · Alex Example vs Sam Example · Deadline to be confirmed" },
   ], JSON.stringify(selectedFixtures));
   assert.ok(calls.some(([table, field, value]) => table === "matches" && field === "competition_id" && value === competitionId));
+  selectedName = "Lee Ford (Singles Handicap) - 2026/2027";
+  planned = [{ label: "Play and submit by Sunday, 10 January 2027" }];
+  assert.deepEqual((await (await get("?competitionId=" + competitionId)).json()).fixtures, [
+    { id: "confirmed", name: "Round 1 · Alex Example vs Sam Example · Play and submit by Sunday, 10 January 2027" },
+  ]);
   selectedName = "Mick White Memorial Cup - 2026/2027";
   assert.deepEqual((await (await get("?competitionId=" + competitionId)).json()).fixtures, [
     { id: "cup-fixture", name: "Home Team vs Away Team · 04/02/2027", teamCup: true },

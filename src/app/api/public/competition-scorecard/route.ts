@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { findScorecardLink, hasScorecardOpponents, privateScorecardHeaders, scorecardMatchFields, scorecardSides, scorecardTokenHash } from "@/lib/competition-scorecard-links";
 import { fixedHandicapsForMatch } from "@/lib/fixed-competition-handicaps-server";
 import { competitionDeadlineLabel } from "@/lib/fixed-competition-handicaps";
-import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
+import { publishedCompetitionRoundSchedule } from "@/lib/official-draw-schedule-server";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -46,16 +46,15 @@ export async function GET(request: NextRequest) {
       fixedHandicapsForMatch(client, fixture, competition.data.name),
       hamiltonTargetsForMatch(client, fixture, competition.data.name),
     ]);
-    const [deadline, lastRound] = await Promise.all([
+    const [deadline, planned] = await Promise.all([
       client.from("competition_round_deadlines").select("deadline_at").eq("competition_id", competition.data.id)
         .eq("round_no", match.round_no ?? 1).maybeSingle(),
-      client.from("matches").select("round_no").eq("competition_id", competition.data.id)
-        .eq("is_archived", false).order("round_no", { ascending: false }).limit(1).maybeSingle(),
+      publishedCompetitionRoundSchedule(client, competition.data.id, competition.data.name),
     ]);
-    if (deadline.error || lastRound.error) throw deadline.error ?? lastRound.error;
+    if (deadline.error) throw deadline.error;
     const roundDeadline = deadline.data?.deadline_at
       ? `Play and submit by ${competitionDeadlineLabel(deadline.data.deadline_at)}`
-      : officialDrawRoundSchedule(competition.data.name, lastRound.data?.round_no ?? 1)?.[(match.round_no ?? 1) - 1]?.label
+      : planned?.[(match.round_no ?? 1) - 1]?.label
         ?? "Round deadline to be confirmed";
     return reply({ match, competition: competition.data, players: players.data, sides, handicap, pointsTargets, roundDeadline });
   } catch {

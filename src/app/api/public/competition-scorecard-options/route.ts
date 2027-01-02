@@ -4,7 +4,7 @@ import { hasScorecardOpponents, privateScorecardHeaders, scorecardMatchFields, s
 
 import { competitionDeadlineLabel, usesFixedCompetitionHandicaps } from "@/lib/fixed-competition-handicaps";
 import { playerWithHandicap } from "@/lib/knockout-fixtures";
-import { officialDrawRoundSchedule } from "@/lib/official-draw-schedule";
+import { publishedCompetitionRoundSchedule } from "@/lib/official-draw-schedule-server";
 import { isMickWhiteCompetitionName, usesHamiltonEloTargets } from "@/lib/public-competition-entry";
 
 const reply = (body: object, status = 200) => NextResponse.json(body, { headers: privateScorecardHeaders, status });
@@ -63,18 +63,16 @@ export async function GET(request: NextRequest) {
     const ids = [...new Set(ready.flatMap(scorecardPlayerIds))];
     if (!ids.length) return reply({ fixtures: [] });
 
-    const [players, fixed, deadlines, lastRound] = await Promise.all([
+    const [players, fixed, deadlines, planned] = await Promise.all([
       client.from("players").select("id,display_name,full_name").in("id", ids),
       (usesFixedCompetitionHandicaps(selected.data.name) || usesHamiltonEloTargets(selected.data.name))
         ? client.from("competition_fixed_handicaps").select("player_id,handicap").eq("competition_id", competitionId).in("player_id", ids)
         : { data: [] },
       client.from("competition_round_deadlines").select("round_no,deadline_at").eq("competition_id", competitionId),
-      client.from("matches").select("round_no").eq("competition_id", competitionId)
-        .eq("is_archived", false).order("round_no", { ascending: false }).limit(1).maybeSingle(),
+      publishedCompetitionRoundSchedule(client, competitionId, selected.data.name),
     ]);
-    if (players.error || deadlines.error || lastRound.error) throw players.error ?? deadlines.error ?? lastRound.error;
+    if (players.error || deadlines.error) throw players.error ?? deadlines.error;
     const deadlineByRound = new Map(deadlines.data.map((row) => [row.round_no, row.deadline_at]));
-    const planned = officialDrawRoundSchedule(selected.data.name, lastRound.data?.round_no ?? 1);
     const points = new Map((fixed.data ?? []).map(({ player_id, handicap }) => [player_id, handicap]));
     const names = new Map(players.data.map((player) =>
       [player.id, playerWithHandicap(player.full_name?.trim() || player.display_name, points.get(player.id))]));
